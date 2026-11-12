@@ -64,7 +64,8 @@ void PacketCapture::start(double frequency){
     m_decoder.setWorkingDirectory(m_session);
     // -c 0 prevents unrelated user configurations from creating network outputs.
     // One owned decoder reads the same I/Q stream as the waterfall; it never opens USB.
-    m_decoder.start(decoder,{"-c","0","-r","-","-s","2048000","-f",QString::number(qRound64(m_frequency*1e6)),"-S","all","-F","json","-M","time:iso","-M","level","-M","protocol","-A"});
+    const QString stream=QString("cu8:%1M:2048k:-").arg(m_frequency);
+    m_decoder.start(decoder,{"-c","0","-r",stream,"-s","2048000","-f",QString::number(qRound64(m_frequency*1e6)),"-S","all","-F","json","-M","time:iso","-M","level","-M","protocol","-A"});
     m_active=true;m_scan.start();m_status=QString("Capturing %1 MHz · raw candidates + recognized packets").arg(m_frequency);emit changed();
 }
 void PacketCapture::stop(){stopWithStatus("Device capture stopped · saved files retained");}
@@ -138,7 +139,12 @@ void PacketCapture::refresh(){
         if(m_captures.size()>=200)break;
         QString detector=file.fileName().startsWith("g")?"OOK / FSK candidate":"Energy / manual I/Q";
         const auto match=QRegularExpression("_([0-9]+(?:\\.[0-9]+)?)M_").match(file.fileName());
-        const double frequency=match.hasMatch()?match.captured(1).toDouble():0;
+        double frequency=match.hasMatch()?match.captured(1).toDouble():0;
+        QFile session(file.absolutePath()+"/session.json");
+        if(session.open(QIODevice::ReadOnly)){
+            const auto hz=QJsonDocument::fromJson(session.read(65536)).object().value("center_frequency_hz").toDouble();
+            if(hz==433920000||hz==915000000)frequency=hz/1e6;
+        }
         m_captures.append(QVariantMap{{"file",file.fileName()},{"path",file.absoluteFilePath()},{"time",file.lastModified().toUTC().toString(Qt::ISODateWithMs)},
             {"bytes",file.size()},{"duration",file.size()/(2*Sdr::sampleRate)},{"detector",detector},{"frequency",frequency}});
         if(!QFile::exists(file.absoluteFilePath()+".json")&&file.lastModified().msecsTo(QDateTime::currentDateTime())>1500){
