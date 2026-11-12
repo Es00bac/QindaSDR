@@ -19,6 +19,7 @@ public:
     explicit DroneLog(const QString &path,QObject *parent=nullptr);
     ~DroneLog() override;
     bool record(const RemoteId::Identity &identity,const QString &address,int rssi,qint64 timeMs);
+    bool recordFrom(const RemoteId::Identity &identity,const QString &address,int rssi,qint64 timeMs,const QString&source);
     bool isOpen()const{return m_db.isOpen()&&m_error.isEmpty();}
     QVariantList rows()const;
     QString query()const{return m_query;}

@@ -10,6 +10,8 @@ struct Identity {
     QString value;
     QByteArray raw;
 };
+struct SerialReport { Identity identity; QString address,source; int rssi=-127; };
+QVector<SerialReport> decodeSerialLine(const QByteArray&line);
 // Input is BlueZ's 0xFFFA service value (AD application code + counter + payload).
 QVector<Identity> decodeServiceData(const QByteArray &data);
 QString typeName(int type);

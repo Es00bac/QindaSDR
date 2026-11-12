@@ -6,6 +6,7 @@
 #include "aircraft_map.h"
 #include "map_settings.h"
 #include "packet_capture.h"
+#include "serial_receiver.h"
 #include <QTemporaryDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -36,6 +37,7 @@ int main(int argc,char**argv) {
     options.addOption({"packets","Open device capture view (capture starts with its button)"});
     options.addOption({"capture-915","Start 915 MHz automatic burst capture"});
     options.addOption({"capture-433","Start 433.92 MHz automatic burst capture"});
+    options.addOption({"esp-port","Connect a compatible ESP32 Remote ID receiver at 115200 baud","device"});
     options.addOption({"receiver-location","Save receiver location as latitude,longitude","coordinates"});
     options.addOption({"receiver-label","Label for the saved receiver location","label","SDR receiver"});
     options.addOption({"check-fixture","Load labeled test IDs into the in-memory log (requires --check)"});
@@ -67,7 +69,9 @@ int main(int argc,char**argv) {
     }
     DroneLog droneLog(check?":memory:":QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/drone-ids.sqlite3");
     BleScanner droneScanner;
+    SerialReceiver espReceiver;
     QObject::connect(&droneScanner,&BleScanner::identityReceived,&droneLog,&DroneLog::record);
+    QObject::connect(&espReceiver,&SerialReceiver::identityReceived,&droneLog,&DroneLog::recordFrom);
     if(options.isSet("check-fixture")) {
         const qint64 now=QDateTime::currentMSecsSinceEpoch();
         for(int i=0;i<8;++i){
@@ -89,6 +93,7 @@ int main(int argc,char**argv) {
     engine.rootContext()->setContextProperty("mapSettings",&mapSettings);
     engine.rootContext()->setContextProperty("droneLog",&droneLog);
     engine.rootContext()->setContextProperty("droneScanner",&droneScanner);
+    engine.rootContext()->setContextProperty("espReceiver",&espReceiver);
     engine.rootContext()->setContextProperty("openDroneLog",options.isSet("drones"));
     engine.rootContext()->setContextProperty("openPacketCapture",options.isSet("packets")||captureRequested);
     engine.rootContext()->setContextProperty("droneTestFixture",options.isSet("check-fixture"));
@@ -109,6 +114,9 @@ int main(int argc,char**argv) {
     }
     if(!check&&QSettings().value("droneScanEnabled",true).toBool())
         QTimer::singleShot(300,&droneScanner,[&]{droneScanner.setEnabled(true);});
+    if(!check)QTimer::singleShot(450,&espReceiver,[&]{
+        if(options.isSet("esp-port"))espReceiver.openPort(options.value("esp-port"));else espReceiver.restore();
+    });
     auto inspect=[&]{
         QJsonArray items;
         std::function<void(QQuickItem*)> visit=[&](QQuickItem*item){
@@ -126,6 +134,7 @@ int main(int argc,char**argv) {
                 {"located",radio.located()},{"aircraft",QJsonArray::fromVariantList(radio.aircraft())},
                 {"drone_scan_active",droneScanner.active()},{"drone_scan_status",droneScanner.status()},
                 {"drone_ids",droneLog.total()},{"drone_log_error",droneLog.error()},
+                {"esp_connected",espReceiver.connected()},{"esp_ready",espReceiver.ready()},{"esp_status",espReceiver.status()},{"esp_reports",espReceiver.reports()},
                 {"capture_active",packetCapture.active()},{"capture_status",packetCapture.status()},{"capture_frequency",packetCapture.frequency()},
                 {"capture_files",packetCapture.captureCount()},{"capture_bytes",packetCapture.usedBytes()},
                 {"qml_warnings",warnings},{"items",items}}).toJson());

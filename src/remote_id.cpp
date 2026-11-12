@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "remote_id.h"
 #include <QUuid>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QRegularExpression>
 namespace RemoteId {
 static QVector<Identity> basic(const QByteArray &message) {
     if(message.size()!=25)return {};
@@ -57,5 +61,49 @@ QString aircraftTypeName(int type) {
         "Hybrid lift","Ornithopter","Glider","Kite","Free balloon","Captive balloon",
         "Airship","Free-fall / parachute","Rocket","Tethered aircraft","Ground obstacle","Other"};
     return types.value(type,"Unknown");
+}
+QVector<SerialReport> decodeSerialLine(const QByteArray&line){
+    if(line.size()>8192)return {};
+    const auto document=QJsonDocument::fromJson(line);if(!document.isObject())return {};
+    const auto o=document.object();QJsonArray ids;QString source;
+    if(o.value("type").toString()=="rid"){
+        const auto src=o.value("src").toString();
+        if(src=="wifi")source="ESP32 Wi-Fi beacon";
+        else if(src=="nan")source="ESP32 Wi-Fi NAN";
+        else if(src=="ble")source="ESP32 Bluetooth";
+        else return {};
+        ids=o.value("basic_id").toArray();
+    }else if(!o.contains("type")&&o.contains("iface")&&o.contains("id_type")){
+        const int iface=o.value("iface").toInt();
+        const QStringList sources={"","ESP32 Wi-Fi beacon","ESP32 Wi-Fi NAN","ESP32 Bluetooth legacy","ESP32 Bluetooth extended"};
+        if(iface<1||iface>4)return {};
+        source=sources[iface];ids.append(QJsonObject{{"uas_id",o.value("id")},{"id_type",o.value("id_type")},{"ua_type",o.value("ua_type")}});
+    }else return {}; // Historical `log` replies are not live observations.
+    const QString address=o.value("mac").toString().toUpper();
+    static const QRegularExpression mac("^[0-9A-F]{2}(?::[0-9A-F]{2}){5}$");
+    if(!mac.match(address).hasMatch())return {};
+    const int rssi=o.value("rssi").toInt(-127);if(rssi < -127 || rssi > 20)return {};
+    QVector<SerialReport>reports;
+    for(const auto&value:ids){
+        auto obj=value.toObject();Identity id;
+        id.type=obj.value("id_type").toInt(-1);id.aircraftType=obj.value("ua_type").toInt(-1);id.version=o.value("proto").toInt(-1);
+        id.value=obj.value("uas_id").toString().trimmed();
+        if(id.type<1||id.type>4||id.aircraftType<0||id.aircraftType>15||id.value.isEmpty())continue;
+        if(id.type==1||id.type==2){
+            if(id.value.size()>20)continue;bool valid=true;
+            for(const auto c:id.value)if(c.unicode()<32||c.unicode()>126)valid=false;
+            if(!valid)continue;
+        }else{
+            QString hex=id.value;if(hex.startsWith("0x",Qt::CaseInsensitive))hex.remove(0,2);
+            hex.remove('-');
+            if(!QRegularExpression("^[0-9a-fA-F]{32,40}$").match(hex).hasMatch()||hex.size()%2)continue;
+            const auto bytes=QByteArray::fromHex(hex.toLatin1());
+            if(id.type==3){const auto uuid=QUuid::fromRfc4122(bytes.first(16));if(uuid.isNull())continue;id.value=uuid.toString(QUuid::WithoutBraces);}
+            else id.value=hex.toUpper();
+        }
+        bool duplicate=false;for(const auto&r:reports)if(r.identity.type==id.type&&r.identity.value==id.value)duplicate=true;
+        if(!duplicate)reports.append({id,address,source,rssi});
+    }
+    return reports;
 }
 }

@@ -20,7 +20,7 @@ QVariantMap row(const QSqlQuery&q){
         {"aircraftType",RemoteId::aircraftTypeName(q.value(2).toInt())},
         {"firstSeen",date(q.value(3).toLongLong())},{"lastSeen",date(q.value(4).toLongLong())},
         {"messages",q.value(5)},{"rssi",q.value(6)},{"address",q.value(7)},
-        {"protocol",q.value(8)},{"raw",QString::fromLatin1(q.value(9).toByteArray().toHex())}};
+        {"protocol",q.value(8)},{"raw",QString::fromLatin1(q.value(9).toByteArray().toHex())},{"source",q.value(10)}};
 }
 }
 DroneLog::DroneLog(const QString&path,QObject*parent):QObject(parent),m_path(path),m_connection(QUuid::createUuid().toString()) {
@@ -37,26 +37,38 @@ DroneLog::DroneLog(const QString&path,QObject*parent):QObject(parent),m_path(pat
         "CREATE TABLE IF NOT EXISTS encounters (key INTEGER PRIMARY KEY, type INTEGER, id TEXT, first_ms INTEGER, last_ms INTEGER, messages INTEGER, rssi INTEGER, address TEXT)",
         "CREATE INDEX IF NOT EXISTS encounters_id ON encounters(type,id,last_ms)"};
     for(const auto&sql:schema)if(!q.exec(sql)){m_error=q.lastError().text();break;}
+    if(!m_error.isEmpty())return;
+    if(!m_db.transaction()){m_error=m_db.lastError().text();return;}
+    for(const auto*table:{"ids","encounters"}){
+        bool found=false;
+        if(!q.exec(QString("PRAGMA table_info(%1)").arg(table))){m_error=q.lastError().text();break;}
+        while(q.next())if(q.value(1)=="source")found=true;
+        if(!found&&!q.exec(QString("ALTER TABLE %1 ADD COLUMN source TEXT NOT NULL DEFAULT 'Bluetooth Remote ID'").arg(table))){m_error=q.lastError().text();break;}
+    }
+    if(!m_error.isEmpty())m_db.rollback();else if(!m_db.commit())m_error=m_db.lastError().text();
 }
 DroneLog::~DroneLog(){m_db.close();m_db=QSqlDatabase{};QSqlDatabase::removeDatabase(m_connection);}
 bool DroneLog::record(const RemoteId::Identity&id,const QString&address,int rssi,qint64 ms) {
+    return recordFrom(id,address,rssi,ms,"Bluetooth Remote ID");
+}
+bool DroneLog::recordFrom(const RemoteId::Identity&id,const QString&address,int rssi,qint64 ms,const QString&source) {
     if(!isOpen()||id.value.isEmpty()||id.type<1||id.type>4||ms<=0)return false;
     if(!m_db.transaction()){m_error=m_db.lastError().text();emit changed();return false;}
     auto fail=[&](const QSqlQuery&q){m_error=q.lastError().text();m_db.rollback();emit changed();return false;};
     QSqlQuery q(m_db);
-    q.prepare("INSERT INTO ids VALUES(?,?,?,?,?,1,?,?,?,?) ON CONFLICT(type,id) DO UPDATE SET ua=excluded.ua,last_ms=MAX(ids.last_ms,excluded.last_ms),messages=ids.messages+1,rssi=excluded.rssi,address=excluded.address,version=excluded.version,raw=excluded.raw");
-    for(const auto&v:QVariantList{id.type,id.value,id.aircraftType,ms,ms,rssi,address,id.version,id.raw})q.addBindValue(v);
+    q.prepare("INSERT INTO ids(type,id,ua,first_ms,last_ms,messages,rssi,address,version,raw,source) VALUES(?,?,?,?,?,1,?,?,?,?,?) ON CONFLICT(type,id) DO UPDATE SET ua=excluded.ua,last_ms=MAX(ids.last_ms,excluded.last_ms),messages=ids.messages+1,rssi=excluded.rssi,address=excluded.address,version=excluded.version,raw=excluded.raw,source=excluded.source");
+    for(const auto&v:QVariantList{id.type,id.value,id.aircraftType,ms,ms,rssi,address,id.version,id.raw,source.left(80)})q.addBindValue(v);
     if(!q.exec())return fail(q);
     q.prepare("SELECT key,last_ms FROM encounters WHERE type=? AND id=? ORDER BY last_ms DESC LIMIT 1");
     q.addBindValue(id.type);q.addBindValue(id.value);if(!q.exec())return fail(q);
     qint64 key=-1,last=0;
     if(q.next()){key=q.value(0).toLongLong();last=q.value(1).toLongLong();}
     if(key>=0&&ms>=last&&ms-last<=60000) {
-        q.prepare("UPDATE encounters SET last_ms=?,messages=messages+1,rssi=?,address=? WHERE key=?");
-        for(const auto&v:QVariantList{ms,rssi,address,key})q.addBindValue(v);
+        q.prepare("UPDATE encounters SET last_ms=?,messages=messages+1,rssi=?,address=?,source=? WHERE key=?");
+        for(const auto&v:QVariantList{ms,rssi,address,source.left(80),key})q.addBindValue(v);
     } else {
-        q.prepare("INSERT INTO encounters(type,id,first_ms,last_ms,messages,rssi,address) VALUES(?,?,?,?,1,?,?)");
-        for(const auto&v:QVariantList{id.type,id.value,ms,ms,rssi,address})q.addBindValue(v);
+        q.prepare("INSERT INTO encounters(type,id,first_ms,last_ms,messages,rssi,address,source) VALUES(?,?,?,?,1,?,?,?)");
+        for(const auto&v:QVariantList{id.type,id.value,ms,ms,rssi,address,source.left(80)})q.addBindValue(v);
     }
     if(!q.exec())return fail(q);
     if(!m_db.commit()){m_error=m_db.lastError().text();m_db.rollback();emit changed();return false;}
@@ -84,9 +96,9 @@ QVariantMap DroneLog::selected()const {
 }
 QVariantList DroneLog::encounters()const {
     QVariantList out;if(!m_db.isOpen())return out;
-    QSqlQuery q(m_db);q.prepare("SELECT first_ms,last_ms,messages,rssi FROM encounters WHERE type=? AND id=? ORDER BY last_ms DESC LIMIT 100");
+    QSqlQuery q(m_db);q.prepare("SELECT first_ms,last_ms,messages,rssi,source FROM encounters WHERE type=? AND id=? ORDER BY last_ms DESC LIMIT 100");
     q.addBindValue(m_selectedType);q.addBindValue(m_selectedId);
-    if(q.exec())while(q.next())out.append(QVariantMap{{"firstSeen",date(q.value(0).toLongLong())},{"lastSeen",date(q.value(1).toLongLong())},{"messages",q.value(2)},{"rssi",q.value(3)}});
+    if(q.exec())while(q.next())out.append(QVariantMap{{"firstSeen",date(q.value(0).toLongLong())},{"lastSeen",date(q.value(1).toLongLong())},{"messages",q.value(2)},{"rssi",q.value(3)},{"source",q.value(4)}});
     return out;
 }
 int DroneLog::total()const {if(!m_db.isOpen())return 0;QSqlQuery q(m_db);return q.exec("SELECT count(*) FROM ids")&&q.next()?q.value(0).toInt():0;}
@@ -112,7 +124,7 @@ void DroneLog::exportCsv() {
     while(q.next()) {
         auto r=row(q);QStringList fields;
         for(const auto*key:{"id","kind","aircraftType","firstSeen","lastSeen","messages","rssi"})fields.append(csvCell(r.value(key).toString()));
-        fields.append(csvCell("Bluetooth Remote ID"));
+        fields.append(csvCell(r.value("source").toString()));
         if(file.write((fields.join(',')+'\n').toUtf8())<0){ok=false;break;}
     }
     if(!ok){file.cancelWriting();m_exportStatus="Export failed: "+file.errorString();}

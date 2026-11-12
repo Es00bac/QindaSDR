@@ -104,16 +104,39 @@ updates cannot create sightings. Serial numbers, broadcast CAA registration
 IDs, UTM UUIDs and binary session IDs retain distinct types. A broadcast ID is
 a transmitter's claim, not proof of a registration or a unique physical drone.
 
-**Coverage:** Bluetooth advertisements delivered by the adapter/BlueZ stack.
-Wi-Fi Beacon/NAN Remote ID and proprietary drone protocols are not monitored.
-Bluetooth long-range/extended reception depends on the adapter and stack.
-An empty log does not establish that no drones are nearby.
+**Coverage:** Bluetooth advertisements delivered by the adapter/BlueZ stack,
+plus Wi-Fi Beacon/NAN and Bluetooth reports from an optional ESP32 receiver.
+Bluetooth long-range/extended reception depends on the adapter and firmware.
+Proprietary drone control/video protocols are not decoded. An empty log does
+not establish that no drones are nearby.
+
+### ESP32-S3 USB receiver
+
+The **Drone IDs** tab lists USB serial ports. Select the flashed board and
+click **Connect ESP32**. The app opens it at 115200 baud and saves its physical
+USB serial identity for reconnects. It never probes arbitrary serial devices.
+The native USB port works with the QindaSDR receiver firmware; no external
+UART wiring is necessary. This receiver runs alongside the RTL-SDR regardless
+of which SDR band is selected. Each logged ID retains its reception source.
+
+The optional Portage package `dev-embedded/qindasdr-esp32-firmware` contains a
+passive receiver for the verified ESP32-S3/16 MB board. See
+[firmware details](firmware/README.md) for hardware, coverage, backup and flash
+information. Installation never flashes automatically. The firmware replaces
+the board's previous application; it is not a general-purpose SDR.
+
+The serial reader accepts bounded newline-delimited QindaSDR/Orecchino-style
+live `rid` JSON, as well as legacy interface-number reports. Heartbeats mark
+the receiver active but never create drone sightings. Old device log replies,
+malformed lines and oversized input are rejected. Serial reports do not invent
+raw radio bytes that the firmware did not supply.
 
 The SQLite log lives in
 `~/.local/share/Qinda/QindaSDR/drone-ids.sqlite3` (or the configured XDG data
 directory), with owner-only file permissions. It retains identifier type,
 aircraft type, first/last UTC reception, observation count, last RSSI,
-transmitter address and raw Basic ID bytes. A gap over 60 seconds begins a new
+transmitter address, reception source and raw Basic ID bytes when available.
+A gap over 60 seconds begins a new
 encounter. Search covers all saved IDs; the UI shows the newest 500 matches
 and the selected ID's newest 100 encounters. CSV exports all identifier
 summaries and escapes spreadsheet formulas. The database retains full history.
@@ -151,8 +174,8 @@ Canonical source: `qinda:~/git/QindaSDR.git`; main checkout:
 `qinda:~/work_SPaC3/QindaSDR`. The ebuild is in `packaging/gentoo/` and
 QindaGentoo as `net-wireless/qindasdr`. Install only through Portage.
 
-Dependencies: Qt 6 Quick/QML, DBus and SQLite support, QindaTK, BlueZ,
-`rtl-sdr`, FlightAware `dump1090`, and `rtl_433`.
+Dependencies: Qt 6 Quick/QML, DBus, SerialPort and SQLite support, QindaTK,
+BlueZ, `rtl-sdr`, FlightAware `dump1090`, and `rtl_433` 25.12 or newer.
 The snapshot ebuild builds immutable source from a locally published archive.
 It installs the executable, application entry and icon. It enables no service.
 

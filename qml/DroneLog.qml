@@ -8,9 +8,17 @@ Tk.Flex {
     Tk.Flex {
         gap: Tk.Theme.space.md
         Metric { label: "IDENTIFIERS LOGGED"; value: String(droneLog.total); note: "Saved across application restarts" }
-        Metric { label: "ID OBSERVATIONS"; value: String(droneLog.observations); note: "Basic ID messages reported by Bluetooth" }
-        Metric { label: "REMOTE ID SCANNER"; value: droneScanner.active ? "LISTENING" : droneScanner.enabled ? "WAITING" : "STOPPED"; note: "Bluetooth only · Wi-Fi Remote ID is not monitored" }
+        Metric { label: "ID OBSERVATIONS"; value: String(droneLog.observations); note: "Received identifier reports, grouped by ID" }
+        Metric { label: "REMOTE ID SCANNERS"; value: droneScanner.active || espReceiver.ready ? "LISTENING" : droneScanner.enabled || espReceiver.connected ? "WAITING" : "STOPPED"; note: "Bluetooth + optional ESP32 Wi-Fi/BLE receiver" }
     }
+    Tk.Flex {
+        gap: Tk.Theme.space.sm
+        align: Tk.Flex.Center
+        Tk.ComboBox { id: serialPorts; Tk.Flex.flex: 1; model: espReceiver.ports; textRole: "label"; valueRole: "path"; tooltip: "USB serial receiver port" }
+        Tk.Button { text: "Refresh ports"; onClicked: espReceiver.refreshPorts() }
+        Tk.Button { text: espReceiver.connected ? "Disconnect ESP32" : "Connect ESP32"; available: espReceiver.connected || espReceiver.ports.length > 0; tooltip: "Connect the receiver's 115200-baud JSON output"; onClicked: espReceiver.connected ? espReceiver.disconnectPort() : espReceiver.openPort(serialPorts.currentValue) }
+    }
+    Tk.Label { text: espReceiver.status; wrapMode: Text.WordWrap; muted: true; font.pixelSize: Tk.Theme.font.small }
     Rectangle {
         implicitHeight: Tk.Theme.size.control * 1.7
         color: droneLog.error.length ? Tk.Theme.color.dangerSubtle : Tk.Theme.color.panel
@@ -72,7 +80,7 @@ Tk.Flex {
                         verticalAlignment: Text.AlignTop
                         muted: true
                         text: droneLog.query.length ? "No saved identifier matches this query.\n\nThis lookup searches your local encounters. It does not establish whether a drone is registered."
-                            : "No drone IDs logged yet.\n\nReceived Bluetooth Remote ID identifiers will appear here automatically and stay saved when you close the app.\n\nAn empty log does not establish that no drones are nearby. Wi-Fi-only Remote ID broadcasts are not received by this scanner."
+                            : "No drone IDs logged yet.\n\nReceived Remote ID identifiers will appear automatically and stay saved when you close the app.\n\nWi-Fi Remote ID requires a connected compatible ESP32 receiver. An empty log does not establish that no drones are nearby."
                     }
                 }
             }
@@ -86,6 +94,7 @@ Tk.Flex {
             Tk.Label { text: droneLog.selected.id || "Select a logged identifier"; font.family: Tk.Theme.font.monoFamily; color: Tk.Theme.color.accent; wrapMode: Text.WrapAnywhere; selectable: true }
             Tk.Label { text: droneLog.selected.kind || "Serial / CAA registration / session ID"; muted: true }
             Tk.Label { text: droneLog.selected.aircraftType || "Aircraft type comes from the broadcast"; muted: true }
+            Tk.Label { text: droneLog.selected.source || "Select an ID to see its receiver source"; muted: true; font.pixelSize: Tk.Theme.font.small }
             Tk.Label { text: "First seen: " + (droneLog.selected.firstSeen || "—"); font.pixelSize: Tk.Theme.font.small }
             Tk.Label { text: "Last seen:  " + (droneLog.selected.lastSeen || "—"); font.pixelSize: Tk.Theme.font.small }
             Tk.Label { text: "Last signal: " + (droneLog.selected.rssi === undefined || droneLog.selected.rssi === -127 ? "—" : droneLog.selected.rssi + " dBm"); font.pixelSize: Tk.Theme.font.small }

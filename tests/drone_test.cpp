@@ -4,6 +4,8 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <cstdio>
 QByteArray basicId(int type,const QByteArray&value){
     QByteArray msg(25,0);msg[0]=2;msg[1]=char((type<<4)|2);
@@ -37,6 +39,12 @@ int main(int argc,char**argv){
     require(RemoteId::decodeServiceData(prefix+basicId(4,QByteArray::fromHex("000102"))).isEmpty(),"reserved session scheme");
     auto session=RemoteId::decodeServiceData(prefix+basicId(4,QByteArray::fromHex("e1010203")));
     require(session.size()==1&&session[0].value.startsWith("E1010203"),"binary session ID retained");
+    const auto serial=RemoteId::decodeSerialLine(R"({"mac":"AA:BB:CC:DD:EE:FF","rssi":-63,"iface":1,"id":"TEST-WIFI","id_type":1,"ua_type":2})");
+    require(serial.size()==1&&serial[0].source=="ESP32 Wi-Fi beacon"&&serial[0].identity.value=="TEST-WIFI"&&serial[0].identity.raw.isEmpty(),"RID_Scanner serial report without invented wire bytes");
+    const auto packedSerial=RemoteId::decodeSerialLine(R"({"type":"rid","src":"nan","mac":"AA:BB:CC:DD:EE:FF","rssi":-70,"proto":2,"basic_id":[{"id_type":1,"ua_type":2,"uas_id":"TEST1"},{"id_type":2,"ua_type":2,"uas_id":"TEST2"}]})");
+    require(packedSerial.size()==2&&packedSerial[1].identity.type==2,"Orecchino serial reports preserve multiple ID types");
+    require(RemoteId::decodeSerialLine(R"({"type":"log","src":"nan","mac":"AA:BB:CC:DD:EE:FF","basic_id":[{"id_type":1,"ua_type":2,"uas_id":"TEST1"}]})").isEmpty(),"historical device logs are not new sightings");
+    require(RemoteId::decodeSerialLine(R"({"mac":"invalid","iface":1,"id":"TEST","id_type":1,"ua_type":2})").isEmpty(),"malformed serial observations rejected");
     QTemporaryDir dir;const auto path=dir.filePath("drones.sqlite3");
     {
         DroneLog log(path);require(log.isOpen(),"database opens");
@@ -60,6 +68,20 @@ int main(int argc,char**argv){
         log.select(1,ids[0].value);require(log.encounters().size()==2,"encounter history persists");
     }
     DroneLog bad("/proc/qindasdr-test/forbidden.sqlite3");require(!bad.isOpen()&&!bad.error().isEmpty(),"storage failure does not silently lose logs");
+    const auto legacyPath=dir.filePath("legacy.sqlite3");
+    {
+        auto db=QSqlDatabase::addDatabase("QSQLITE","legacy-test");db.setDatabaseName(legacyPath);require(db.open(),"open legacy database fixture");
+        QSqlQuery q(db);
+        require(q.exec("CREATE TABLE ids (type INTEGER,id TEXT,ua INTEGER,first_ms INTEGER,last_ms INTEGER,messages INTEGER,rssi INTEGER,address TEXT,version INTEGER,raw BLOB,PRIMARY KEY(type,id))"),"create legacy schema");
+        require(q.exec("INSERT INTO ids VALUES(1,'OLD-ID',2,1000,2000,2,-65,'AA:BB:CC:DD:EE:FF',2,NULL)"),"preserve legacy record fixture");
+    }
+    QSqlDatabase::removeDatabase("legacy-test");
+    {
+        DroneLog migrated(legacyPath);require(migrated.isOpen()&&migrated.total()==1,"non-destructive database migration");
+        migrated.select(1,"OLD-ID");require(migrated.selected().value("source")=="Bluetooth Remote ID","legacy records retain known Bluetooth provenance");
+        require(migrated.recordFrom(serial[0].identity,serial[0].address,serial[0].rssi,3000,serial[0].source),"save serial report");
+        migrated.select(1,"TEST-WIFI");require(migrated.selected().value("source")=="ESP32 Wi-Fi beacon","serial source persisted separately from Bluetooth");
+    }
     require(DroneLog::csvCell("=cmd")=="\"'=cmd\"","spreadsheet formula injection guard");
     require(DroneLog::csvCell("A\"B")=="\"A\"\"B\"","CSV quote escaping");
     std::printf("Drone protocol and log verification: %s\n",failures?"FAILED":"passed");return failures?1:0;

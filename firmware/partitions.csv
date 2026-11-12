@@ -1,0 +1,4 @@
+# Name, Type, SubType, Offset, Size, Flags
+factory, app, factory, 0x10000, 0x300000,
+# Dedicated receiver NVS leaves the previous application NVS untouched.
+nvs, data, nvs, 0x400000, 0x6000,

@@ -80,7 +80,7 @@ Item {
         radius: Tk.Theme.radius.sm
         Tk.Label {
             id: attribution; anchors.centerIn: parent
-            text: '<a href="https://www.openstreetmap.org/copyright">' + map.attribution + '</a>'
+            text: '<a href="https://www.openstreetmap.org/copyright" style="color:' + Tk.Theme.color.accent + '">' + map.attribution + '</a>'
             textFormat: Text.RichText
             linkColor: Tk.Theme.color.accent
             font.pixelSize: Tk.Theme.font.caption

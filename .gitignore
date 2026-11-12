@@ -2,3 +2,5 @@ build/
 *.png
 *.user
 __pycache__/
+firmware/sdkconfig
+firmware/sdkconfig.old
