@@ -8,6 +8,7 @@ Window {
     width: 1380; height: 860
     minimumWidth: 1000; minimumHeight: 680
     visible: true
+    property bool showDrones: openDroneLog
     title: "QindaSDR — Signal Observatory"
     color: Tk.Theme.color.bg
     Component.onCompleted: Tk.Theme.applyPreset("sloom-dark")
@@ -20,7 +21,10 @@ Window {
             implicitHeight: Tk.Theme.size.control * 2.4
             align: Tk.Flex.Center
             gap: Tk.Theme.space.md
-            Tk.Icon { name: "radio"; size: Tk.Theme.size.icon * 2; color: Tk.Theme.color.accent }
+            Item {
+                implicitWidth: Tk.Theme.size.icon * 2; implicitHeight: Tk.Theme.size.icon * 2
+                Image { anchors.fill: parent; source: "qrc:/data/qindasdr.svg"; fillMode: Image.PreserveAspectFit }
+            }
             Tk.Flex {
                 direction: Tk.Flex.Column
                 gap: Tk.Theme.space.xs
@@ -41,15 +45,16 @@ Window {
         Tk.Flex {
             gap: Tk.Theme.space.sm
             align: Tk.Flex.Center
-            Tk.Button { objectName: "skyButton"; text: "01   Aircraft / 1090 MHz"; iconName: "plane"; checked: radio.mode === "sky"; tooltip: "Decode aircraft broadcasts from your antenna"; onClicked: radio.sky() }
-            Tk.Button { objectName: "spectrumButton"; text: "02   Spectrum / waterfall"; iconName: "activity"; checked: radio.mode === "spectrum"; tooltip: "Inspect live radio energy across a 2.048 MHz slice"; onClicked: radio.tune(radio.frequency) }
+            Tk.Button { objectName: "skyButton"; text: "01   Aircraft / 1090 MHz"; iconName: "plane"; checked: !window.showDrones && radio.mode === "sky"; tooltip: "Decode aircraft broadcasts from your antenna"; onClicked: { window.showDrones = false; radio.sky() } }
+            Tk.Button { objectName: "spectrumButton"; text: "02   Spectrum / waterfall"; iconName: "activity"; checked: !window.showDrones && radio.mode === "spectrum"; tooltip: "Inspect live radio energy across a 2.048 MHz slice"; onClicked: { window.showDrones = false; radio.tune(radio.frequency) } }
+            Tk.Button { objectName: "droneButton"; text: "03   Drone IDs / lookup"; checked: window.showDrones; tooltip: "Browse and search the persistent Bluetooth Remote ID log"; onClicked: window.showDrones = true }
             Tk.Spacer {}
-            Tk.Label { text: radio.mode === "sky" ? "Aircraft telemetry, received over the air" : "Make the invisible radio spectrum visible"; muted: true }
+            Tk.Label { text: window.showDrones ? "Bluetooth Remote ID" : radio.mode === "sky" ? "Aircraft telemetry, received over the air" : "Make the invisible radio spectrum visible"; muted: true; Tk.Flex.shrink: 1 }
         }
         Loader {
             objectName: "modeContent"
             Tk.Flex.flex: 1
-            source: radio.mode === "sky" ? "Sky.qml" : "Spectrum.qml"
+            source: window.showDrones ? "DroneLog.qml" : radio.mode === "sky" ? "Sky.qml" : "Spectrum.qml"
         }
         Rectangle {
             color: Tk.Theme.color.surface
@@ -81,6 +86,7 @@ Window {
         }
     }
     Shortcut { sequence: "Space"; onActivated: radio.running ? radio.stop() : radio.start() }
-    Shortcut { sequence: "Ctrl+1"; onActivated: radio.sky() }
-    Shortcut { sequence: "Ctrl+2"; onActivated: radio.tune(radio.frequency) }
+    Shortcut { sequence: "Ctrl+1"; onActivated: { window.showDrones = false; radio.sky() } }
+    Shortcut { sequence: "Ctrl+2"; onActivated: { window.showDrones = false; radio.tune(radio.frequency) } }
+    Shortcut { sequence: "Ctrl+3"; onActivated: window.showDrones = true }
 }
