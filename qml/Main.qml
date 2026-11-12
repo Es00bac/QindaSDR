@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+import QtQuick
+import QtQuick.Window
+import QindaTK as Tk
+Window {
+    id: window
+    objectName: "observatoryWindow"
+    width: 1380; height: 860
+    minimumWidth: 1000; minimumHeight: 680
+    visible: true
+    title: "QindaSDR — Signal Observatory"
+    color: Tk.Theme.color.bg
+    Component.onCompleted: Tk.Theme.applyPreset("sloom-dark")
+    Tk.Flex {
+        anchors.fill: parent
+        direction: Tk.Flex.Column
+        padding: Tk.Theme.space.lg
+        gap: Tk.Theme.space.md
+        Tk.Flex {
+            implicitHeight: Tk.Theme.size.control * 2.4
+            align: Tk.Flex.Center
+            gap: Tk.Theme.space.md
+            Tk.Icon { name: "radio"; size: Tk.Theme.size.icon * 2; color: Tk.Theme.color.accent }
+            Tk.Flex {
+                direction: Tk.Flex.Column
+                gap: Tk.Theme.space.xs
+                Tk.Label { text: "QindaSDR"; font.pixelSize: Tk.Theme.font.display * 1.3; font.bold: true }
+                Tk.Label { text: "S I G N A L   O B S E R V A T O R Y"; muted: true; font.pixelSize: Tk.Theme.font.caption }
+            }
+            Tk.Spacer {}
+            Tk.Label { text: "RTL-SDR  /  LOCAL RECEPTION"; muted: true; font.family: Tk.Theme.font.monoFamily }
+            Tk.Button {
+                objectName: "startStopButton"
+                text: radio.running ? "Stop receiver" : "Start receiver"
+                iconName: radio.running ? "square" : "play"
+                variant: radio.running ? "outline" : "accent"
+                tooltip: "Release or reconnect the USB receiver"
+                onClicked: radio.running ? radio.stop() : radio.start()
+            }
+        }
+        Tk.Flex {
+            gap: Tk.Theme.space.sm
+            align: Tk.Flex.Center
+            Tk.Button { objectName: "skyButton"; text: "01   Aircraft / 1090 MHz"; iconName: "plane"; checked: radio.mode === "sky"; tooltip: "Decode aircraft broadcasts from your antenna"; onClicked: radio.sky() }
+            Tk.Button { objectName: "spectrumButton"; text: "02   Spectrum / waterfall"; iconName: "activity"; checked: radio.mode === "spectrum"; tooltip: "Inspect live radio energy across a 2.048 MHz slice"; onClicked: radio.tune(radio.frequency) }
+            Tk.Spacer {}
+            Tk.Label { text: radio.mode === "sky" ? "Aircraft telemetry, received over the air" : "Make the invisible radio spectrum visible"; muted: true }
+        }
+        Loader {
+            objectName: "modeContent"
+            Tk.Flex.flex: 1
+            source: radio.mode === "sky" ? "Sky.qml" : "Spectrum.qml"
+        }
+        Rectangle {
+            color: Tk.Theme.color.surface
+            radius: Tk.Theme.radius.sm
+            implicitHeight: Tk.Theme.size.control * 1.5
+            Tk.Flex {
+                anchors.fill: parent
+                paddingLeft: Tk.Theme.space.md; paddingRight: Tk.Theme.space.md
+                align: Tk.Flex.Center; gap: Tk.Theme.space.sm
+                Rectangle { implicitWidth: Tk.Theme.space.sm; implicitHeight: Tk.Theme.space.sm; radius: width / 2; color: radio.running ? Tk.Theme.color.success : Tk.Theme.color.textMuted }
+                Tk.Label { objectName: "receiverStatus"; text: radio.status; Tk.Flex.flex: 1 }
+                Tk.Button { text: details.visible ? "Hide receiver details" : "Receiver details"; small: true; variant: "ghost"; onClicked: details.visible = !details.visible }
+                Tk.Label { text: "QindaTK  ·  Receive only"; muted: true; font.pixelSize: Tk.Theme.font.caption }
+            }
+        }
+        Rectangle {
+            id: details
+            visible: false
+            color: Tk.Theme.color.panel
+            implicitHeight: Tk.Theme.size.control * 5
+            clip: true
+            Flickable {
+                anchors.fill: parent; anchors.margins: Tk.Theme.space.sm
+                contentHeight: logText.implicitHeight
+                contentWidth: width
+                clip: true
+                Text { id: logText; width: parent.width; text: radio.diagnostic || "No receiver messages yet."; color: Tk.Theme.color.textMuted; font.family: Tk.Theme.font.monoFamily; font.pixelSize: Tk.Theme.font.small; wrapMode: Text.Wrap }
+            }
+        }
+    }
+    Shortcut { sequence: "Space"; onActivated: radio.running ? radio.stop() : radio.start() }
+    Shortcut { sequence: "Ctrl+1"; onActivated: radio.sky() }
+    Shortcut { sequence: "Ctrl+2"; onActivated: radio.tune(radio.frequency) }
+}
