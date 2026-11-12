@@ -37,7 +37,10 @@ EspSpectrum::~EspSpectrum(){if(m_running)m_serial->writeBytes("\n");}
 void EspSpectrum::opened(){
     m_decoder.reset();m_available=m_running=false;m_wanted=true;m_attempts=0;m_frames=m_lost=0;m_coverage=-1;m_bins.clear();m_firmware.clear();m_haveSequence=false;
     m_nonce=QString::number(now());m_status="Identifying ESP32 firmware";
-    m_timer.start();command("sync",("SYNC "+m_nonce).toLatin1());emit resetPlot();emit changed();
+    m_phase="booting";m_deadline=0;m_timer.start();m_serial->writeBytes("\n");
+    const auto nonce=m_nonce;
+    QTimer::singleShot(250,this,[this,nonce]{if(m_phase=="booting"&&m_nonce==nonce){m_decoder.reset();command("sync",("SYNC "+m_nonce).toLatin1());}});
+    emit resetPlot();emit changed();
 }
 void EspSpectrum::command(const QString&phase,const QByteArray&cmd){
     m_phase=phase;m_deadline=now()+3000;
@@ -47,7 +50,7 @@ void EspSpectrum::fail(const QString&message){
     m_serial->disconnectPort();m_status=message;m_phase="failed";m_deadline=0;m_timer.stop();emit changed();
 }
 void EspSpectrum::receive(const QByteArray&data){
-    if(m_phase=="disconnected"||m_phase=="failed"||m_phase=="remote-id")return;
+    if(m_phase=="disconnected"||m_phase=="failed"||m_phase=="remote-id"||m_phase=="booting")return;
     for(const auto&e:m_decoder.feed(data)){
         if(e.kind==EspProtocol::Event::Error){fail(e.text);break;}
         if(e.kind==EspProtocol::Event::Line){line(e.text);continue;}
@@ -72,7 +75,7 @@ void EspSpectrum::line(const QString&text){
             m_phase="remote-id";m_deadline=0;m_status="Remote ID firmware connected · raw I/Q requires ESP-SDR firmware";emit changed();
         }return;
     }
-    if(text.startsWith("ERR ")){fail("ESP-SDR: "+text);return;}
+    if(text.startsWith("ERR ")){if(m_phase!="sync")fail("ESP-SDR: "+text);return;}
     if(m_phase=="sync"&&text=="SYNC "+m_nonce){command("info","INFO");return;}
     if(m_phase=="info"){
         const auto match=QRegularExpression("^S3SDR ([0-9]+) burst ([0-9]+)$").match(text);
