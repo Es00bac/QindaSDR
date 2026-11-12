@@ -7,6 +7,8 @@
 #include "map_settings.h"
 #include "packet_capture.h"
 #include "serial_receiver.h"
+#include "esp_spectrum.h"
+#include "esp_plot.h"
 #include <QTemporaryDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -37,7 +39,9 @@ int main(int argc,char**argv) {
     options.addOption({"packets","Open device capture view (capture starts with its button)"});
     options.addOption({"capture-915","Start 915 MHz automatic burst capture"});
     options.addOption({"capture-433","Start 433.92 MHz automatic burst capture"});
-    options.addOption({"esp-port","Connect a compatible ESP32 Remote ID receiver at 115200 baud","device"});
+    options.addOption({"esp-port","Connect native USB ESP-SDR or a 115200-baud Remote ID receiver","device"});
+    options.addOption({"esp-spectrum","Open the ESP32 raw SDR spectrum view"});
+    options.addOption({"esp-snapshot-after","Save an ESP32 I/Q snapshot after N seconds (hardware verification)","seconds"});
     options.addOption({"receiver-location","Save receiver location as latitude,longitude","coordinates"});
     options.addOption({"receiver-label","Label for the saved receiver location","label","SDR receiver"});
     options.addOption({"check-fixture","Load labeled test IDs into the in-memory log (requires --check)"});
@@ -56,6 +60,8 @@ int main(int argc,char**argv) {
     if(!check&&!lock.tryLock(0)) {std::fprintf(stderr,"QindaSDR is already running. Use its window to switch modes.\n");return 1;}
     qmlRegisterType<RadioPlot>("QindaSDR",1,0,"RadioPlot");
     qmlRegisterType<AircraftMap>("QindaSDR",1,0,"AircraftMap");
+    qmlRegisterType<EspPlot>("QindaSDR",1,0,"EspPlot");
+    qmlRegisterUncreatableType<EspSpectrum>("QindaSDR",1,0,"EspReceiver","Application-owned ESP receiver");
     qmlRegisterUncreatableType<MapSettings>("QindaSDR",1,0,"MapSettings","Application-owned settings");
     qmlRegisterUncreatableType<Receiver>("QindaSDR",1,0,"Receiver","Application-owned receiver");
     Receiver radio;
@@ -70,6 +76,7 @@ int main(int argc,char**argv) {
     DroneLog droneLog(check?":memory:":QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/drone-ids.sqlite3");
     BleScanner droneScanner;
     SerialReceiver espReceiver;
+    EspSpectrum espSdr(&espReceiver);
     QObject::connect(&droneScanner,&BleScanner::identityReceived,&droneLog,&DroneLog::record);
     QObject::connect(&espReceiver,&SerialReceiver::identityReceived,&droneLog,&DroneLog::recordFrom);
     if(options.isSet("check-fixture")) {
@@ -94,6 +101,8 @@ int main(int argc,char**argv) {
     engine.rootContext()->setContextProperty("droneLog",&droneLog);
     engine.rootContext()->setContextProperty("droneScanner",&droneScanner);
     engine.rootContext()->setContextProperty("espReceiver",&espReceiver);
+    engine.rootContext()->setContextProperty("espSdr",&espSdr);
+    engine.rootContext()->setContextProperty("openEspSpectrum",options.isSet("esp-spectrum"));
     engine.rootContext()->setContextProperty("openDroneLog",options.isSet("drones"));
     engine.rootContext()->setContextProperty("openPacketCapture",options.isSet("packets")||captureRequested);
     engine.rootContext()->setContextProperty("droneTestFixture",options.isSet("check-fixture"));
@@ -135,6 +144,9 @@ int main(int argc,char**argv) {
                 {"drone_scan_active",droneScanner.active()},{"drone_scan_status",droneScanner.status()},
                 {"drone_ids",droneLog.total()},{"drone_log_error",droneLog.error()},
                 {"esp_connected",espReceiver.connected()},{"esp_ready",espReceiver.ready()},{"esp_status",espReceiver.status()},{"esp_reports",espReceiver.reports()},
+                {"esp_sdr_available",espSdr.available()},{"esp_sdr_running",espSdr.running()},{"esp_sdr_status",espSdr.status()},
+                {"esp_sdr_frames",qint64(espSdr.frames())},{"esp_sdr_coverage",espSdr.coverage()},{"esp_sdr_crc_errors",qint64(espSdr.crcErrors())},{"esp_sdr_lost_frames",qint64(espSdr.lostFrames())},
+                {"esp_sdr_frequency",espSdr.frequency()},{"esp_sdr_snapshot",espSdr.savedCapture()},{"esp_sdr_firmware",espSdr.firmware()},
                 {"capture_active",packetCapture.active()},{"capture_status",packetCapture.status()},{"capture_frequency",packetCapture.frequency()},
                 {"capture_files",packetCapture.captureCount()},{"capture_bytes",packetCapture.usedBytes()},
                 {"qml_warnings",warnings},{"items",items}}).toJson());
@@ -143,7 +155,8 @@ int main(int argc,char**argv) {
         if(check){
             auto plots=window->findChildren<RadioPlot*>();
             const auto maps=window->findChildren<AircraftMap*>();
-            if(!options.isSet("drones")&&!options.isSet("packets")&&!captureRequested&&plots.isEmpty()&&maps.isEmpty())++warnings;
+            if(!options.isSet("drones")&&!options.isSet("packets")&&!options.isSet("esp-spectrum")&&!captureRequested&&plots.isEmpty()&&maps.isEmpty())++warnings;
+            if(options.isSet("esp-spectrum")){const auto espPlots=window->findChildren<EspPlot*>();if(espPlots.size()!=1||espPlots.first()->width()<100||espPlots.first()->height()<100)++warnings;}
             if((options.isSet("packets")||captureRequested)&&!window->findChild<QObject*>("packetCaptureView"))++warnings;
             for(auto*map:maps)if(map->width()<100||map->height()<100)++warnings;
             if(options.isSet("drones")&&!window->findChild<QObject*>("droneLookup"))++warnings;
@@ -157,6 +170,7 @@ int main(int argc,char**argv) {
     };
     const int capture=std::clamp(options.value("capture-delay").toInt(),1,3600)*1000;
     QTimer::singleShot(capture,&app,inspect);
+    if(!check&&options.isSet("esp-snapshot-after"))QTimer::singleShot(std::clamp(options.value("esp-snapshot-after").toInt(),1,3600)*1000,&espSdr,&EspSpectrum::captureSnapshot);
     if(options.isSet("quit-after"))QTimer::singleShot(std::clamp(options.value("quit-after").toInt(),1,3600)*1000,&app,&QCoreApplication::quit);
     return app.exec();
 }

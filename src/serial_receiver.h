@@ -25,9 +25,14 @@ public:
     Q_INVOKABLE void openPort(const QString&path);
     Q_INVOKABLE void disconnectPort();
     void restore();
+    bool writeBytes(const QByteArray&data);
+    void setSdrMode(bool enabled);
 signals:
     void changed();
     void identityReceived(const RemoteId::Identity&id,const QString&address,int rssi,qint64 timeMs,const QString&source);
+    void portOpened();
+    void portClosing();
+    void bytesReceived(const QByteArray&data);
 private:
     void read();
     QSerialPort m_port;
@@ -36,5 +41,6 @@ private:
     QByteArray m_buffer;
     QString m_path,m_serial,m_status="No ESP32 serial receiver connected";
     bool m_ready=false,m_reconnect=false;
+    bool m_sdrMode=false;
     qint64 m_reports=0,m_lastMessage=0;
 };

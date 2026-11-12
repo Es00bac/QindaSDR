@@ -30,6 +30,9 @@ Bluetooth drone-ID scanning runs independently while the application is open.
 - **Device capture** (**Ctrl+4**): choose 433.92 or 915 MHz, then start automatic
   burst capture. The spectrum view uses the same I/Q stream and can remain
   visible while recording. Switching to aircraft mode or retuning stops capture.
+- **ESP32 SDR** (**Ctrl+5**): independently view the ESP32-S3's raw radio
+  spectrum and waterfall around 2.4 GHz, tune Wi-Fi/Bluetooth-band presets,
+  and save checksum-verified raw I/Q snapshots.
 
 ## Aircraft map and altitude
 
@@ -111,6 +114,43 @@ Proprietary drone control/video protocols are not decoded. An empty log does
 not establish that no drones are nearby.
 
 ### ESP32-S3 USB receiver
+
+Two different firmwares are supported. **ESP-SDR** uses the newly exposed
+raw I/Q path in the ESP32 radio and supplies the fifth tab. The original
+**QindaSDR receiver** firmware decodes Wi-Fi/BLE Remote ID. One firmware is
+active on the board at a time. The computer's Bluetooth adapter continues
+Remote ID logging independently when the ESP32 is running SDR firmware.
+
+The official `dev-embedded/esp-sdr-firmware` Portage package preserves the
+upstream ESP32-S3 workflow images, manifest hashes and source/SDK provenance.
+It installs under `/usr/share/qindasdr/firmware/esp-sdr/`; installation never
+flashes hardware. The earlier Remote ID images remain separately installed
+under `/usr/share/qindasdr/firmware/esp32s3/` for restoration. The verified full
+original flash backup must be retained when changing between firmwares.
+
+ESP-SDR is automatically identified on connection through its versioned
+serial protocol. **Use native USB** for the S3 spectrum view. It displays
+40 MS/s on-chip 1,024-bin spectra and measured FFT coverage: continuous RF
+capture does not mean every sample receives an FFT or reaches the host.
+Every spectrum/statistics frame is CRC checked; damaged frames are excluded,
+sequence gaps are counted, and stopped views are marked as retained data.
+Display updates are coalesced to ten per second. Gain is automatic and
+uncalibrated, so relative dBFS is not received dBm. Off-band tuning from
+1850–2700 MHz is experimental; accepting a tuning command does not establish
+PLL lock or useful antenna response.
+
+**Save raw I/Q snapshot** pauses spectra, captures 16,380 samples (about
+0.41 ms at 40 MS/s), verifies CRC32, saves and resumes. The `.esp-iq8` file
+preserves the upstream signed 8-bit **I,-Q** pairs exactly; negate Q to
+interpret standard complex I/Q. Its JSON sidecar records frequency, sample
+rate, host UTC, firmware revision and checksum. Files are private and retained
+under `~/.local/share/Qinda/QindaSDR/esp-captures/`, with a 64 MiB budget that
+never silently deletes recordings. These snapshots have gaps and are not a
+continuous packet recording. The RTL-SDR remains independent; the two radios
+do not have synchronized sampling clocks.
+
+Protocol source: [ESPARGOS ESP-SDR](https://github.com/ESPARGOS/esp-sdr),
+revision `a8eaac1758d7567be9d6e82698f36f025573cb62`.
 
 The **Drone IDs** tab lists USB serial ports. Select the flashed board and
 click **Connect ESP32**. The app opens it at 115200 baud and saves its physical

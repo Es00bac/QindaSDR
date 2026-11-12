@@ -5,12 +5,13 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QDateTime>
+#include <QFileInfo>
 SerialReceiver::SerialReceiver(QObject*parent):QObject(parent){
     connect(&m_port,&QSerialPort::readyRead,this,&SerialReceiver::read);
     connect(&m_port,&QSerialPort::errorOccurred,this,[this](QSerialPort::SerialPortError error){
         if(error==QSerialPort::NoError||error==QSerialPort::NotOpenError)return;
         m_status="Serial receiver: "+m_port.errorString();m_ready=false;
-        if(error==QSerialPort::ResourceError||error==QSerialPort::DeviceNotFoundError)m_port.close();
+        if(error==QSerialPort::ResourceError||error==QSerialPort::DeviceNotFoundError){emit portClosing();m_port.close();}
         emit changed();
     });
     m_timer.setInterval(5000);m_timer.start();
@@ -33,19 +34,24 @@ void SerialReceiver::refreshPorts(){
     if(ports!=m_ports){m_ports=ports;emit changed();}
 }
 void SerialReceiver::openPort(const QString&path){
+    const auto canonical=QFileInfo(path).canonicalFilePath();
+    const auto device=canonical.isEmpty()?path:canonical;
     bool found=false;QString serial;
-    for(const auto&info:QSerialPortInfo::availablePorts())if(info.systemLocation()==path&&info.hasVendorIdentifier()){found=true;serial=info.serialNumber();break;}
+    for(const auto&info:QSerialPortInfo::availablePorts())if(info.systemLocation()==device&&info.hasVendorIdentifier()){found=true;serial=info.serialNumber();break;}
     if(!found){m_status="Selected USB serial port is not present";emit changed();return;}
-    if(m_port.isOpen())m_port.close();
-    m_path=path;m_serial=serial;m_buffer.clear();m_ready=false;m_port.setPortName(path);
+    if(m_port.isOpen()){emit portClosing();m_port.close();}
+    m_sdrMode=false;m_path=device;m_serial=serial;m_buffer.clear();m_ready=false;m_port.setPortName(device);
     m_port.setBaudRate(115200);m_port.setDataBits(QSerialPort::Data8);m_port.setParity(QSerialPort::NoParity);m_port.setStopBits(QSerialPort::OneStop);m_port.setFlowControl(QSerialPort::NoFlowControl);
-    if(!m_port.open(QIODevice::ReadOnly)){m_status="Cannot open serial receiver: "+m_port.errorString();emit changed();return;}
+    m_port.setReadBufferSize(262144);
+    if(!m_port.open(QIODevice::ReadWrite)){m_status="Cannot open serial receiver: "+m_port.errorString();emit changed();return;}
     m_port.setDataTerminalReady(false);m_port.setRequestToSend(false);
     m_reconnect=true;m_status="Serial port open at 115200 · awaiting Remote ID JSON";
     QSettings s;s.setValue("esp/port",m_path);s.setValue("esp/serial",m_serial);s.setValue("esp/autoConnect",true);
-    emit changed();
+    emit changed();emit portOpened();
 }
-void SerialReceiver::disconnectPort(){m_reconnect=false;m_ready=false;m_port.close();m_buffer.clear();QSettings().setValue("esp/autoConnect",false);m_status="ESP32 serial receiver disconnected";emit changed();}
+void SerialReceiver::disconnectPort(){emit portClosing();m_reconnect=false;m_ready=false;m_port.close();m_buffer.clear();QSettings().setValue("esp/autoConnect",false);m_status="ESP32 serial receiver disconnected";emit changed();}
+bool SerialReceiver::writeBytes(const QByteArray&data){if(!m_port.isOpen()||m_port.bytesToWrite()>=65536)return false;const bool ok=m_port.write(data)==data.size();m_port.flush();return ok;}
+void SerialReceiver::setSdrMode(bool enabled){m_sdrMode=enabled;m_ready=false;m_buffer.clear();if(enabled)m_status="ESP-SDR raw I/Q firmware connected · ESP32 Remote ID decoding is inactive";emit changed();}
 void SerialReceiver::restore(){
     QSettings s;if(!s.value("esp/autoConnect",false).toBool())return;
     m_serial=s.value("esp/serial").toString();
@@ -55,7 +61,9 @@ void SerialReceiver::restore(){
     m_reconnect=true;for(const auto&info:QSerialPortInfo::availablePorts())if(info.serialNumber()==m_serial){openPort(info.systemLocation());break;}
 }
 void SerialReceiver::read(){
-    m_buffer.append(m_port.readAll());
+    const auto data=m_port.readAll();emit bytesReceived(data);
+    if(m_sdrMode)return;
+    m_buffer.append(data);
     if(m_buffer.size()>65536){m_buffer.clear();m_status="Discarded oversized serial input · awaiting receiver JSON";emit changed();return;}
     int newline;
     while((newline=m_buffer.indexOf('\n'))>=0){
