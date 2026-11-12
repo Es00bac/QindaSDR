@@ -54,7 +54,7 @@ void Receiver::stop() {
     m_running=false; m_stopping=false; m_rate=0; m_iq.clear();
     m_status="Stopped · display frozen"; emit changed();
 }
-void Receiver::sky(){stop();m_mode="sky";start();}
+void Receiver::sky(bool receive){stop();m_mode="sky";if(receive)start();else emit changed();}
 void Receiver::tune(double mhz, bool receive) {
     if (!std::isfinite(mhz)||mhz<24||mhz>1766) {
         m_status="Choose a frequency between 24 and 1766 MHz";emit changed();return;

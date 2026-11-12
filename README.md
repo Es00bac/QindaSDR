@@ -26,7 +26,8 @@ The last mode, frequency and gain are saved in per-user QSettings.
 The waterfall uses an averaged 2,048-point Hann FFT with a DC-removal notch,
 1 kHz bin spacing and a nominal 80 ms update interval. Power is dBFS per
 coherent FFT bin, not calibrated antenna power or dBm. History is about 38
-seconds while samples arrive. Its colors cover −85 to −20 dBFS. Peak detection
+seconds while samples arrive. Waterfall contrast adapts to the smoothed
+20th-percentile noise floor over a 35 dB range. Peak detection
 excludes the DC notch and outer edges. No audio is played.
 
 ADS-B requires suitable reception at 1090 MHz and repeated position messages.
@@ -54,7 +55,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 ctest --test-dir build --output-on-failure
 ```
 
-`--check` verifies the QML scene without opening hardware; add `--spectrum
+`--sky` opens aircraft mode. `--check` verifies the QML scene without opening hardware; add `--spectrum
 101.1` to check the other mode. `--grab path.png`, `--report path.json`,
 `--capture-delay 10`, `--size 1000x680`, and `--quit-after 15` support bounded
 visual/hardware verification. Ordinary launch leaves the app running.

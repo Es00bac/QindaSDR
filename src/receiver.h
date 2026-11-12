@@ -43,7 +43,7 @@ public:
     QVariantMap selectedAircraft()const;
     const AircraftStore &store()const{return m_store;}
     void setSelected(const QString &hex);
-    Q_INVOKABLE void sky();
+    Q_INVOKABLE void sky(bool receive=true);
     Q_INVOKABLE void tune(double mhz, bool receive=true);
     Q_INVOKABLE void setGain(double gain);
     Q_INVOKABLE void start();

@@ -62,7 +62,7 @@ Tk.Flex {
             Tk.Divider {}
             Repeater {
                 model: [
-                    {name: "FM broadcast", frequency: 99.5, hint: "Wide, bright station signals"},
+                    {name: "FM broadcast", frequency: 101.1, hint: "Wide, bright station signals"},
                     {name: "Weather radio", frequency: 162.45, hint: "Narrow continuous carriers"},
                     {name: "2-meter amateur", frequency: 145.0, hint: "Intermittent local activity"},
                     {name: "433 MHz devices", frequency: 433.92, hint: "Short bursts from nearby devices"},

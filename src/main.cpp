@@ -23,6 +23,7 @@ int main(int argc,char**argv) {
     options.setApplicationDescription("QindaTK aircraft and radio spectrum observatory");
     options.addHelpOption();
     options.addOption({"check","Check the UI without opening a receiver"});
+    options.addOption({"sky","Start in aircraft mode on 1090 MHz"});
     options.addOption({"spectrum","Start with a spectrum centered at MHz","MHz"});
     options.addOption({"grab","Save an application screenshot","path"});
     options.addOption({"capture-delay","Seconds before screenshot/report","seconds","2"});
@@ -36,6 +37,7 @@ int main(int argc,char**argv) {
     qmlRegisterType<RadioPlot>("QindaSDR",1,0,"RadioPlot");
     qmlRegisterUncreatableType<Receiver>("QindaSDR",1,0,"Receiver","Application-owned receiver");
     Receiver radio;
+    if(options.isSet("sky"))radio.sky(false);
     if(options.isSet("spectrum")) {
         bool ok=false;double mhz=options.value("spectrum").toDouble(&ok);
         if(!ok||mhz<24||mhz>1766){std::fprintf(stderr,"Frequency must be between 24 and 1766 MHz\n");return 2;}

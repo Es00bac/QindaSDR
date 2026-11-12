@@ -18,7 +18,7 @@ void RadioPlot::setReceiver(Receiver *receiver) {
     m_receiver=receiver;
     if(receiver) {
         connect(receiver,&Receiver::changed,this,[this]{update();});
-        connect(receiver,&Receiver::resetPlot,this,[this]{m_bins.clear();m_waterfall=QImage();m_zoom=1;update();});
+        connect(receiver,&Receiver::resetPlot,this,[this]{m_bins.clear();m_waterfall=QImage();m_zoom=1;m_colorFloor=-120;update();});
         connect(receiver,&Receiver::spectrumFrame,this,[this](const QVector<double>&bins){
             m_bins=bins;
             if(m_waterfall.isNull()) {
@@ -29,8 +29,12 @@ void RadioPlot::setReceiver(Receiver *receiver) {
             auto prior=m_waterfall.copy(0,0,Sdr::fftSize,479);
             QPainter p(&m_waterfall);p.drawImage(0,1,prior);p.end();
             auto *row=reinterpret_cast<QRgb*>(m_waterfall.scanLine(0));
+            auto sorted=bins;
+            const int percentile=sorted.size()/5;
+            std::nth_element(sorted.begin(),sorted.begin()+percentile,sorted.end());
+            m_colorFloor=m_colorFloor<=-120?sorted[percentile]:m_colorFloor*0.95+sorted[percentile]*0.05;
             for(int i=0;i<bins.size();++i) {
-                const double v=std::clamp((bins[i]+85)/65,0.0,1.0);
+                const double v=std::clamp((bins[i]-m_colorFloor+3)/35,0.0,1.0);
                 row[i]=QColor::fromHsvF(0.69-v*0.60,0.82,0.08+0.92*std::pow(v,0.8)).rgb();
             }
             update();
@@ -62,7 +66,7 @@ void RadioPlot::paintSpectrum(QPainter*p) {
         p->drawText(QRectF(x-38,plot.bottom()+6,76,20),Qt::AlignCenter,QString::number(f,'f',3));
     }
     p->setPen(m_foreground);p->drawText(QPointF(plot.left(),17),"FFT POWER / dBFS");
-    p->drawText(QRectF(plot.left(),height()-23,plot.width(),18),Qt::AlignRight,"MHz  ·  newest samples at top  ·  history ≈ 38 seconds");
+    p->drawText(QRectF(plot.left(),height()-23,plot.width(),18),Qt::AlignRight,"MHz  ·  auto contrast  ·  newest at top  ·  history ≈ 38 seconds");
     if(m_bins.isEmpty()) {
         p->drawText(waterfall,Qt::AlignCenter,"Waiting for I/Q samples from the receiver");return;
     }

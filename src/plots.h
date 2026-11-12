@@ -30,4 +30,5 @@ private:
     QColor m_accent, m_foreground, m_background, m_grid;
     QHash<QString,QPointF> m_targets;
     double m_zoom=1;
+    double m_colorFloor=-120;
 };
