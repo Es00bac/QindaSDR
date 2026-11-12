@@ -3,6 +3,10 @@
 #include "plots.h"
 #include "ble_scanner.h"
 #include "drone_log.h"
+#include "aircraft_map.h"
+#include "map_settings.h"
+#include "packet_capture.h"
+#include <QTemporaryDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -29,6 +33,11 @@ int main(int argc,char**argv) {
     options.addOption({"check","Check the UI without opening a receiver"});
     options.addOption({"sky","Start in aircraft mode on 1090 MHz"});
     options.addOption({"drones","Open the drone ID log and lookup view"});
+    options.addOption({"packets","Open device capture view (capture starts with its button)"});
+    options.addOption({"capture-915","Start 915 MHz automatic burst capture"});
+    options.addOption({"capture-433","Start 433.92 MHz automatic burst capture"});
+    options.addOption({"receiver-location","Save receiver location as latitude,longitude","coordinates"});
+    options.addOption({"receiver-label","Label for the saved receiver location","label","SDR receiver"});
     options.addOption({"check-fixture","Load labeled test IDs into the in-memory log (requires --check)"});
     options.addOption({"spectrum","Start with a spectrum centered at MHz","MHz"});
     options.addOption({"grab","Save an application screenshot","path"});
@@ -38,12 +47,24 @@ int main(int argc,char**argv) {
     options.addOption({"size","Window size for layout verification, WIDTHxHEIGHT","size"});
     options.process(app);
     const bool check=options.isSet("check");
+    const bool captureRequested=options.isSet("capture-915")||options.isSet("capture-433");
+    if(options.isSet("capture-915")&&options.isSet("capture-433"))return 2;
     if(options.isSet("check-fixture")&&!check){std::fprintf(stderr,"--check-fixture requires --check\n");return 2;}
     QLockFile lock(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)+"/qindasdr.lock");
     if(!check&&!lock.tryLock(0)) {std::fprintf(stderr,"QindaSDR is already running. Use its window to switch modes.\n");return 1;}
     qmlRegisterType<RadioPlot>("QindaSDR",1,0,"RadioPlot");
+    qmlRegisterType<AircraftMap>("QindaSDR",1,0,"AircraftMap");
+    qmlRegisterUncreatableType<MapSettings>("QindaSDR",1,0,"MapSettings","Application-owned settings");
     qmlRegisterUncreatableType<Receiver>("QindaSDR",1,0,"Receiver","Application-owned receiver");
     Receiver radio;
+    QTemporaryDir captureTestDir;
+    PacketCapture packetCapture(&radio,check?captureTestDir.path():QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/captures");
+    MapSettings mapSettings(check);
+    if(options.isSet("receiver-location")) {
+        const auto parts=options.value("receiver-location").split(',');bool latOk=false,lonOk=false;
+        const double lat=parts.value(0).toDouble(&latOk),lon=parts.value(1).toDouble(&lonOk);
+        if(parts.size()!=2||!latOk||!lonOk||!mapSettings.setLocation(lat,lon,options.value("receiver-label")))return 2;
+    }
     DroneLog droneLog(check?":memory:":QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/drone-ids.sqlite3");
     BleScanner droneScanner;
     QObject::connect(&droneScanner,&BleScanner::identityReceived,&droneLog,&DroneLog::record);
@@ -64,9 +85,12 @@ int main(int argc,char**argv) {
     }
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("radio",&radio);
+    engine.rootContext()->setContextProperty("packetCapture",&packetCapture);
+    engine.rootContext()->setContextProperty("mapSettings",&mapSettings);
     engine.rootContext()->setContextProperty("droneLog",&droneLog);
     engine.rootContext()->setContextProperty("droneScanner",&droneScanner);
     engine.rootContext()->setContextProperty("openDroneLog",options.isSet("drones"));
+    engine.rootContext()->setContextProperty("openPacketCapture",options.isSet("packets")||captureRequested);
     engine.rootContext()->setContextProperty("droneTestFixture",options.isSet("check-fixture"));
     int warnings=0;
     QObject::connect(&engine,&QQmlEngine::warnings,&app,[&](const QList<QQmlError>&errors){warnings+=errors.size();});
@@ -79,7 +103,10 @@ int main(int argc,char**argv) {
         if(size.size()!=2)return 2;
         window->resize(size[0].toInt(),size[1].toInt());
     }
-    if(!check)QTimer::singleShot(150,&radio,&Receiver::start);
+    if(!check){
+        if(captureRequested)QTimer::singleShot(150,&packetCapture,[&]{packetCapture.start(options.isSet("capture-433")?433.92:915.0);});
+        else QTimer::singleShot(150,&radio,&Receiver::start);
+    }
     if(!check&&QSettings().value("droneScanEnabled",true).toBool())
         QTimer::singleShot(300,&droneScanner,[&]{droneScanner.setEnabled(true);});
     auto inspect=[&]{
@@ -99,12 +126,17 @@ int main(int argc,char**argv) {
                 {"located",radio.located()},{"aircraft",QJsonArray::fromVariantList(radio.aircraft())},
                 {"drone_scan_active",droneScanner.active()},{"drone_scan_status",droneScanner.status()},
                 {"drone_ids",droneLog.total()},{"drone_log_error",droneLog.error()},
+                {"capture_active",packetCapture.active()},{"capture_status",packetCapture.status()},{"capture_frequency",packetCapture.frequency()},
+                {"capture_files",packetCapture.captureCount()},{"capture_bytes",packetCapture.usedBytes()},
                 {"qml_warnings",warnings},{"items",items}}).toJson());
         }
         if(options.isSet("grab")&&!window->grabWindow().save(options.value("grab")))++warnings;
         if(check){
             auto plots=window->findChildren<RadioPlot*>();
-            if(!options.isSet("drones")&&plots.isEmpty())++warnings;
+            const auto maps=window->findChildren<AircraftMap*>();
+            if(!options.isSet("drones")&&!options.isSet("packets")&&!captureRequested&&plots.isEmpty()&&maps.isEmpty())++warnings;
+            if((options.isSet("packets")||captureRequested)&&!window->findChild<QObject*>("packetCaptureView"))++warnings;
+            for(auto*map:maps)if(map->width()<100||map->height()<100)++warnings;
             if(options.isSet("drones")&&!window->findChild<QObject*>("droneLookup"))++warnings;
             if(options.isSet("check-fixture")){
                 const auto*list=window->findChild<QObject*>("droneIdList");

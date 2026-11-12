@@ -21,6 +21,7 @@ Receiver::Receiver(QObject *parent):QObject(parent) {
     connect(&m_process,&QProcess::readyReadStandardOutput,this,[this]{
         auto bytes=m_process.readAllStandardOutput();
         if (m_mode!="spectrum") return;
+        emit iqChunk(bytes);
         m_iq.append(bytes);
         // Preserve interleaved I/Q alignment when shedding old samples.
         if (m_iq.size()>524288) m_iq.remove(0,((m_iq.size()-262144)/2)*2);

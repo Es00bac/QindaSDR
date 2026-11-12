@@ -9,6 +9,7 @@ Window {
     minimumWidth: 1000; minimumHeight: 680
     visible: true
     property bool showDrones: openDroneLog
+    property bool showPackets: openPacketCapture
     title: "QindaSDR — Signal Observatory"
     color: Tk.Theme.color.bg
     Component.onCompleted: Tk.Theme.applyPreset("sloom-dark")
@@ -45,16 +46,17 @@ Window {
         Tk.Flex {
             gap: Tk.Theme.space.sm
             align: Tk.Flex.Center
-            Tk.Button { objectName: "skyButton"; text: "01   Aircraft / 1090 MHz"; iconName: "plane"; checked: !window.showDrones && radio.mode === "sky"; tooltip: "Decode aircraft broadcasts from your antenna"; onClicked: { window.showDrones = false; radio.sky() } }
-            Tk.Button { objectName: "spectrumButton"; text: "02   Spectrum / waterfall"; iconName: "activity"; checked: !window.showDrones && radio.mode === "spectrum"; tooltip: "Inspect live radio energy across a 2.048 MHz slice"; onClicked: { window.showDrones = false; radio.tune(radio.frequency) } }
-            Tk.Button { objectName: "droneButton"; text: "03   Drone IDs / lookup"; checked: window.showDrones; tooltip: "Browse and search the persistent Bluetooth Remote ID log"; onClicked: window.showDrones = true }
+            Tk.Button { objectName: "skyButton"; text: "01   Aircraft / 1090 MHz"; iconName: "plane"; checked: !window.showDrones && !window.showPackets && radio.mode === "sky"; tooltip: "Decode aircraft broadcasts from your antenna"; onClicked: { window.showDrones = false; window.showPackets = false; radio.sky() } }
+            Tk.Button { objectName: "spectrumButton"; text: "02   Spectrum / waterfall"; iconName: "activity"; checked: !window.showDrones && !window.showPackets && radio.mode === "spectrum"; tooltip: "Inspect live radio energy across a 2.048 MHz slice"; onClicked: { window.showDrones = false; window.showPackets = false; if (!packetCapture.active) radio.tune(radio.frequency) } }
+            Tk.Button { objectName: "droneButton"; text: "03   Drone IDs / lookup"; checked: window.showDrones; tooltip: "Browse and search the persistent Bluetooth Remote ID log"; onClicked: { window.showDrones = true; window.showPackets = false } }
+            Tk.Button { objectName: "packetButton"; text: "04   Device capture"; checked: window.showPackets; tooltip: "Capture 433.92 or 915 MHz bursts and decode recognized packets"; onClicked: { window.showPackets = true; window.showDrones = false } }
             Tk.Spacer {}
-            Tk.Label { text: window.showDrones ? "Bluetooth Remote ID" : radio.mode === "sky" ? "Aircraft telemetry, received over the air" : "Make the invisible radio spectrum visible"; muted: true; Tk.Flex.shrink: 1 }
+            Tk.Label { text: window.showPackets ? "Burst recorder" : window.showDrones ? "Bluetooth Remote ID" : radio.mode === "sky" ? "Live aircraft" : "Radio spectrum"; muted: true; Tk.Flex.shrink: 1 }
         }
         Loader {
             objectName: "modeContent"
             Tk.Flex.flex: 1
-            source: window.showDrones ? "DroneLog.qml" : radio.mode === "sky" ? "Sky.qml" : "Spectrum.qml"
+            source: window.showPackets ? "Packets.qml" : window.showDrones ? "DroneLog.qml" : radio.mode === "sky" ? "Sky.qml" : "Spectrum.qml"
         }
         Rectangle {
             color: Tk.Theme.color.surface
@@ -86,7 +88,8 @@ Window {
         }
     }
     Shortcut { sequence: "Space"; onActivated: radio.running ? radio.stop() : radio.start() }
-    Shortcut { sequence: "Ctrl+1"; onActivated: { window.showDrones = false; radio.sky() } }
-    Shortcut { sequence: "Ctrl+2"; onActivated: { window.showDrones = false; radio.tune(radio.frequency) } }
-    Shortcut { sequence: "Ctrl+3"; onActivated: window.showDrones = true }
+    Shortcut { sequence: "Ctrl+1"; onActivated: { window.showDrones = false; window.showPackets = false; radio.sky() } }
+    Shortcut { sequence: "Ctrl+2"; onActivated: { window.showDrones = false; window.showPackets = false; if (!packetCapture.active) radio.tune(radio.frequency) } }
+    Shortcut { sequence: "Ctrl+3"; onActivated: { window.showDrones = true; window.showPackets = false } }
+    Shortcut { sequence: "Ctrl+4"; onActivated: { window.showPackets = true; window.showDrones = false } }
 }

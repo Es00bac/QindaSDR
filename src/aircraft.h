@@ -12,6 +12,7 @@ struct Aircraft {
     qint64 messages=0;
     QVector<QPointF> trail;
     QVariantMap toMap() const;
+    QString altitudeLabel() const;
 };
 class AircraftStore {
 public:

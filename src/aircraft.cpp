@@ -3,10 +3,15 @@
 #include <QJsonArray>
 #include <algorithm>
 #include <cmath>
+QString Aircraft::altitudeLabel() const {
+    if(!altitude.isValid()||altitude.isNull())return "Altitude unknown";
+    if(altitude.toString()=="ground")return "On ground";
+    return altitude.toString()+" ft baro";
+}
 QVariantMap Aircraft::toMap() const {
     return {{"hex",hex},{"flight",flight.isEmpty()?hex.toUpper():flight},
         {"lat",lat},{"lon",lon},{"position",position},{"track",track},{"hasTrack",hasTrack},
-        {"altitude",altitude},{"speed",speed},{"verticalRate",verticalRate},
+        {"altitude",altitude},{"altitudeLabel",altitudeLabel()},{"speed",speed},{"verticalRate",verticalRate},
         {"seen",seen},{"rssi",rssi},{"messages",messages}};
 }
 void AircraftStore::ingest(const QJsonObject &document) {

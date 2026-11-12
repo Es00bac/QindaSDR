@@ -51,6 +51,7 @@ public:
 signals:
     void changed();
     void spectrumFrame(const QVector<double>&bins);
+    void iqChunk(const QByteArray&bytes);
     void resetPlot();
 private:
     void readAircraft();

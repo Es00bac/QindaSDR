@@ -38,6 +38,7 @@ int main(int argc,char**argv) {
     require(store.rows().size()==4,"expire stale aircraft");
     require(store.located()==1,"only valid fresh coordinates plot");
     require(store.messages==100,"decoder message count");
+    require(store.aircraft().value("a12345").altitudeLabel()=="30000 ft baro","altitude is explicitly barometric, not AGL");
     require(store.rows().first().toMap().value("flight")=="TEST123","sort located first / trim callsign");
     require(!store.aircraft().value("abc123").speed.isValid(),"missing speed stays unknown");
     store.ingest(parse(R"({"messages":102,"aircraft":[{"hex":"a12345","seen":1,"lat":40.1,"lon":-105,"seen_pos":1}]})"));
@@ -46,5 +47,6 @@ int main(int argc,char**argv) {
     require(store.located()==0&&store.aircraft().value("a12345").trail.isEmpty(),"invalid position clears trail");
     store.ingest(parse(R"({"messages":104,"aircraft":[]})"));
     require(store.rows().isEmpty(),"removed targets leave display");
+    Aircraft ground;ground.altitude="ground";require(ground.altitudeLabel()=="On ground","surface state is not a numeric altitude");
     std::printf("Core verification: %s\n",failures?"FAILED":"passed");return failures?1:0;
 }

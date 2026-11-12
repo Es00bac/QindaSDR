@@ -20,16 +20,9 @@ Tk.Flex {
             radius: Tk.Theme.radius.md
             clip: true
             Tk.Flex.flex: 1
-            RadioPlot {
+            AircraftMapView {
                 objectName: "skyPlot"
                 anchors.fill: parent
-                receiver: radio
-                accent: Tk.Theme.color.accent
-                background: Tk.Theme.color.canvas
-                foreground: Tk.Theme.color.textMuted
-                gridColor: Tk.Theme.color.border
-                Accessible.role: Accessible.Graphic
-                Accessible.name: "Aircraft position plot. " + radio.located + " aircraft with decoded coordinates."
             }
         }
         Tk.Flex {
@@ -60,7 +53,7 @@ Tk.Flex {
                             Tk.Label { text: modelData.flight; font.bold: true; color: Tk.Theme.color.accent; Tk.Flex.flex: 1 }
                             Tk.Label { text: modelData.seen.toFixed(0) + "s ago"; muted: true; font.pixelSize: Tk.Theme.font.caption }
                         }
-                        Tk.Label { text: (modelData.altitude === undefined || modelData.altitude === null ? "—" : modelData.altitude) + " ft  ·  " + (modelData.speed === undefined || modelData.speed === null ? "—" : Math.round(modelData.speed)) + " kt"; font.family: Tk.Theme.font.monoFamily }
+                        Tk.Label { text: modelData.altitudeLabel + "  ·  " + (modelData.speed === undefined || modelData.speed === null ? "—" : Math.round(modelData.speed)) + " kt"; font.family: Tk.Theme.font.monoFamily }
                         Tk.Label { text: modelData.position ? "Position acquired" : "Acquiring position…"; muted: true; font.pixelSize: Tk.Theme.font.caption }
                     }
                 }
@@ -74,7 +67,7 @@ Tk.Flex {
                 }
             }
             Rectangle {
-                implicitHeight: Tk.Theme.size.control * 6.2
+                implicitHeight: Tk.Theme.size.control * 7.2
                 color: Tk.Theme.color.panel
                 radius: Tk.Theme.radius.md
                 Tk.Flex {
@@ -86,10 +79,11 @@ Tk.Flex {
                     Tk.Label { text: "ICAO   " + (radio.selected || "—").toUpperCase(); font.family: Tk.Theme.font.monoFamily }
                     Tk.Label { text: "SIGNAL   " + (radio.selectedAircraft.rssi === undefined ? "—" : radio.selectedAircraft.rssi.toFixed(1) + " dBFS"); font.family: Tk.Theme.font.monoFamily }
                     Tk.Label { text: radio.selectedAircraft.position ? radio.selectedAircraft.lat.toFixed(4) + "°, " + radio.selectedAircraft.lon.toFixed(4) + "°" : "Coordinates not yet decoded"; muted: true }
-                    Tk.Label { text: "Plot centers on the aircraft, not your location."; wrapMode: Text.WordWrap; muted: true; font.pixelSize: Tk.Theme.font.caption }
+                    Tk.Label { text: mapSettings.configured && radio.selectedAircraft.position ? mapSettings.distanceTo(radio.selectedAircraft.lat,radio.selectedAircraft.lon).toFixed(1) + " NM · bearing " + mapSettings.bearingTo(radio.selectedAircraft.lat,radio.selectedAircraft.lon).toFixed(0) + "° true" : "Set receiver location for distance and bearing"; wrapMode: Text.WordWrap; muted: true; font.pixelSize: Tk.Theme.font.small }
+                    Tk.Label { text: mapSettings.configured ? "Receiver: " + mapSettings.label : "Receiver location not set"; wrapMode: Text.WordWrap; muted: true; font.pixelSize: Tk.Theme.font.caption }
                 }
             }
-            Tk.Label { text: "1090 MHz · ADS-B / Mode S\nTracks come from your USB receiver.\nNo online flight feed or simulated aircraft."; wrapMode: Text.WordWrap; muted: true; font.pixelSize: Tk.Theme.font.small }
+            Tk.Label { text: "Altitude is barometric feet (standard pressure), not height above local ground.\n1090 MHz · ADS-B / Mode S · your receiver."; wrapMode: Text.WordWrap; muted: true; font.pixelSize: Tk.Theme.font.small }
         }
     }
 }

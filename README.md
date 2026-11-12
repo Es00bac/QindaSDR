@@ -16,7 +16,8 @@ Bluetooth drone-ID scanning runs independently while the application is open.
 - **Aircraft**: select a callsign or plot marker for details. Scroll over the
   plot to zoom. Coordinates are decoded from broadcasts; detected aircraft
   without a complete, fresh position remain in the list. The plot centers on
-  received aircraft, not on an assumed receiver location. Tracks retain up to
+  saved receiver location; use Location to set it and Fit aircraft to frame
+  current traffic. Tracks retain up to
   180 received positions. Aircraft and coordinates expire after 60 seconds.
 - **Spectrum**: enter a frequency in MHz, choose a preset, or click the plot
   to recenter. The supported UI tuning range is 24–1766 MHz. Gain buttons
@@ -26,6 +27,65 @@ Bluetooth drone-ID scanning runs independently while the application is open.
 - **Drone IDs / lookup** (**Ctrl+3**): searches saved Remote ID identifiers,
   shows encounter history, copies an ID, exports the complete identifier log
   to CSV in Documents, and opens the FAA public compliance search.
+- **Device capture** (**Ctrl+4**): choose 433.92 or 915 MHz, then start automatic
+  burst capture. The spectrum view uses the same I/Q stream and can remain
+  visible while recording. Switching to aircraft mode or retuning stops capture.
+
+## Aircraft map and altitude
+
+The aircraft view uses QindaTK's geographic canvas for Web Mercator panning,
+zooming and coordinates. An application-level tile loader requests only the
+visible OpenStreetMap tiles, identifies itself as QindaSDR, honors HTTP caching,
+limits concurrency to four requests and keeps a bounded 128 MiB disk cache.
+The map shows attribution with a link to its license. No area-prefetch or tile
+archive feature is provided. The **Map online** button pauses downloads while
+leaving previously cached tiles and received aircraft available.
+
+Receiver latitude, longitude, label and map camera are per-user settings,
+not embedded in the source. The map provider sees the visible tile area, not
+the label or a street address. **Receiver** recenters the map; **Fit aircraft**
+fits traffic and receiver. Dashed rings mark 10, 25 and 50 nautical miles.
+Distances and true bearings use spherical geodesics. Before a receiver location
+is set, the map can center on received aircraft, but it shows no receiver
+marker or receiver-relative distance. All receiver coordinates are editable.
+
+Aircraft altitude comes from dump1090's `alt_baro`: **barometric feet using the
+standard pressure reference, not height above ground**. In elevated places
+such as Arvada, a 5,000-something-foot reading can be near terrain elevation.
+Weather pressure differences also matter; the app does not invent an AGL value.
+An explicit surface state is shown as **On ground**, not “ground ft”.
+
+## 433.92 / 915 MHz device capture
+
+The RTL-SDR supplies 2.048 MS/s unsigned 8-bit interleaved I/Q. The selected
+center covers ±1.024 MHz, not the entire ISM band. One receiver can listen to
+one band at a time. Aircraft reception pauses during device capture; Bluetooth
+drone ID logging continues independently.
+
+One application-owned `rtl_433` process reads that I/Q stream through stdin
+with all normal validity-checked decoders, pulse analysis and `-S all` raw
+capture enabled. It does not open USB or use user configurations/network outputs.
+OOK/FSK burst candidates are saved even if their protocol is unrecognized.
+A second detector saves unclassified wideband energy rises above 6 dB after
+noise calibration, including pretrigger samples and a 60 ms tail. Its events
+are capped at two seconds and can include interference or analog signals.
+It does not claim to recognize every digital modulation. **Record 2 seconds**
+captures arbitrary I/Q regardless of automatic detection.
+
+Files are retained under `~/.local/share/Qinda/QindaSDR/captures/`, in a unique
+timestamped directory for each band/session. Raw `.cu8` files retain center
+frequency, sample rate, time and detector metadata in JSON sidecars; the
+session metadata includes gain and coverage. `decoded.jsonl` retains recognized
+decoder messages, actual receipt UTC and capture frequency. Candidate bursts
+are not labeled verified packets, and 433/915 MHz activity is not by itself
+evidence of a drone. Separate detectors can save overlapping observations.
+
+The app stops near a 512 MiB total capture budget and never silently deletes
+recordings. Move files out of the folder to resume when full. A decoder that
+cannot keep up causes an explicit stop rather than silent input sample drops.
+The UI shows the latest 200 raw files and decoded messages from this app run;
+all files and JSON logs remain on disk. `--capture-433` or `--capture-915` starts
+the selected capture immediately; `--packets` only opens its view.
 
 ## Drone Remote ID log
 
@@ -82,7 +142,8 @@ ADS-B requires suitable reception at 1090 MHz and repeated position messages.
 Weak reception may show altitude/speed without a position. A clear view near
 a window helps. `dump1090` performs CRC checks; this app disables bit correction.
 The plot is an approximate local geographic projection with a nautical-mile
-scale, not a navigation instrument. No terrain/basemap data is downloaded.
+scale, not a navigation instrument. OpenStreetMap supplies the basemap; terrain
+elevation and weather pressure are not used to calculate ground clearance.
 
 ## Build and installation
 
@@ -91,7 +152,7 @@ Canonical source: `qinda:~/git/QindaSDR.git`; main checkout:
 QindaGentoo as `net-wireless/qindasdr`. Install only through Portage.
 
 Dependencies: Qt 6 Quick/QML, DBus and SQLite support, QindaTK, BlueZ,
-`rtl-sdr`, and FlightAware `dump1090`.
+`rtl-sdr`, FlightAware `dump1090`, and `rtl_433`.
 The snapshot ebuild builds immutable source from a locally published archive.
 It installs the executable, application entry and icon. It enables no service.
 
