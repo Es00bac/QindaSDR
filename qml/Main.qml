@@ -11,7 +11,12 @@ Window {
     property bool showDrones: openDroneLog
     property bool showPackets: openPacketCapture
     property bool showEsp: openEspSpectrum
+    property bool showAssistant: openAssistant
+    function showView(view) {
+        showEsp = view === "esp32"; showDrones = view === "drones"; showPackets = view === "capture"
+    }
     title: "QindaSDR — Signal Observatory"
+    property string panelRequest: initialPanel
     color: Tk.Theme.color.bg
     Component.onCompleted: Tk.Theme.applyPreset("sloom-dark")
     Tk.Flex {
@@ -36,6 +41,14 @@ Window {
             Tk.Spacer {}
             Tk.Label { text: "RTL-SDR  /  LOCAL RECEPTION"; muted: true; font.family: Tk.Theme.font.monoFamily }
             Tk.Button {
+                objectName: "assistantButton"
+                text: "Ask the assistant"
+                iconName: "sparkles"
+                checked: window.showAssistant
+                tooltip: "Ask questions or tell the radio what to do in plain words (Ctrl+K)"
+                onClicked: window.showAssistant = !window.showAssistant
+            }
+            Tk.Button {
                 objectName: "startStopButton"
                 text: radio.running ? "Stop RTL-SDR" : "Start RTL-SDR"
                 iconName: radio.running ? "square" : "play"
@@ -47,18 +60,32 @@ Window {
         Tk.Flex {
             gap: Tk.Theme.space.sm
             align: Tk.Flex.Center
-            Tk.Button { objectName: "skyButton"; text: "01   Aircraft / 1090 MHz"; iconName: "plane"; checked: !window.showEsp && !window.showDrones && !window.showPackets && radio.mode === "sky"; tooltip: "Decode aircraft broadcasts from your antenna"; onClicked: { window.showEsp = false; window.showDrones = false; window.showPackets = false; radio.sky() } }
-            Tk.Button { objectName: "spectrumButton"; text: "02   Spectrum / waterfall"; iconName: "activity"; checked: !window.showEsp && !window.showDrones && !window.showPackets && radio.mode === "spectrum"; tooltip: "Inspect live radio energy across a 2.048 MHz slice"; onClicked: { window.showEsp = false; window.showDrones = false; window.showPackets = false; if (!packetCapture.active) radio.tune(radio.frequency) } }
+            Tk.Button { objectName: "skyButton"; text: "01   Aircraft / 1090 MHz"; iconName: "send"; checked: !window.showEsp && !window.showDrones && !window.showPackets && radio.mode === "sky"; tooltip: "Decode aircraft broadcasts from your antenna"; onClicked: { window.showEsp = false; window.showDrones = false; window.showPackets = false; radio.sky() } }
+            Tk.Button { objectName: "spectrumButton"; text: "02   Radio / spectrum"; iconName: "activity"; checked: !window.showEsp && !window.showDrones && !window.showPackets && radio.mode === "spectrum"; tooltip: "Tune, listen, decode and inspect the live spectrum"; onClicked: { window.showEsp = false; window.showDrones = false; window.showPackets = false; if (!packetCapture.active) radio.tune(radio.frequency) } }
             Tk.Button { objectName: "droneButton"; text: "03   Drone IDs / lookup"; checked: window.showDrones; tooltip: "Browse and search the persistent Bluetooth Remote ID log"; onClicked: { window.showEsp = false; window.showDrones = true; window.showPackets = false } }
             Tk.Button { objectName: "packetButton"; text: "04   Device capture"; checked: window.showPackets; tooltip: "Capture 433.92 or 915 MHz bursts and decode recognized packets"; onClicked: { window.showEsp = false; window.showPackets = true; window.showDrones = false } }
             Tk.Button { objectName: "espSpectrumButton"; text: "05   ESP32 SDR"; checked: window.showEsp; tooltip: "View the raw 2.4 GHz spectrum from ESP-SDR firmware"; onClicked: { window.showEsp = true; window.showDrones = false; window.showPackets = false } }
             Tk.Spacer {}
-            Tk.Label { text: window.showEsp ? "2.4 GHz" : window.showPackets ? "Burst recorder" : window.showDrones ? "Bluetooth Remote ID" : radio.mode === "sky" ? "Live aircraft" : "Radio spectrum"; muted: true; Tk.Flex.shrink: 1 }
+            Tk.Label { text: window.showEsp ? "2.4 GHz" : window.showPackets ? "Burst recorder" : window.showDrones ? "Bluetooth Remote ID" : radio.mode === "sky" ? "Live aircraft" : "Radio receiver"; muted: true; Tk.Flex.shrink: 1 }
         }
-        Loader {
-            objectName: "modeContent"
+        Tk.Flex {
             Tk.Flex.flex: 1
-            source: window.showEsp ? "EspSpectrum.qml" : window.showPackets ? "Packets.qml" : window.showDrones ? "DroneLog.qml" : radio.mode === "sky" ? "Sky.qml" : "Spectrum.qml"
+            gap: Tk.Theme.space.md
+            Loader {
+                objectName: "modeContent"
+                Tk.Flex.flex: 1
+                source: window.showEsp ? "EspSpectrum.qml" : window.showPackets ? "Packets.qml" : window.showDrones ? "DroneLog.qml" : radio.mode === "sky" ? "Sky.qml" : "Spectrum.qml"
+            }
+            Assistant {
+                visible: window.showAssistant
+                implicitWidth: 372
+                Tk.Flex.shrink: 0
+                onCloseRequested: window.showAssistant = false
+            }
+        }
+        Connections {
+            target: assistant
+            function onViewRequested(view) { window.showView(view) }
         }
         Rectangle {
             color: Tk.Theme.color.surface
@@ -89,6 +116,7 @@ Window {
             }
         }
     }
+    Shortcut { sequence: "Ctrl+K"; onActivated: window.showAssistant = !window.showAssistant }
     Shortcut { sequence: "Space"; onActivated: radio.running ? radio.stop() : radio.start() }
     Shortcut { sequence: "Ctrl+1"; onActivated: { window.showEsp = false; window.showDrones = false; window.showPackets = false; radio.sky() } }
     Shortcut { sequence: "Ctrl+2"; onActivated: { window.showEsp = false; window.showDrones = false; window.showPackets = false; if (!packetCapture.active) radio.tune(radio.frequency) } }

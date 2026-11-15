@@ -17,8 +17,20 @@ Tk.Flex {
     Tk.Flex {
         gap: Tk.Theme.space.sm
         align: Tk.Flex.Center
-        Tk.Button { text: "433.92 MHz"; checked: packetCapture.frequency === 433.92; onClicked: packetCapture.frequency = 433.92; tooltip: "Capture signals around 433.92 MHz" }
-        Tk.Button { text: "915 MHz"; checked: packetCapture.frequency === 915; onClicked: packetCapture.frequency = 915; tooltip: "Capture signals around 915 MHz" }
+        Repeater {
+            model: [{mhz: 315, hint: "Car remotes and tyre pressure sensors"}, {mhz: 345, hint: "Wireless security sensors"}, {mhz: 433.92, hint: "Weather stations, remotes and many small devices"}, {mhz: 915, hint: "Sensors, meters and other digital bursts"}]
+            Tk.Button { required property var modelData; text: modelData.mhz + " MHz"; checked: packetCapture.frequency === modelData.mhz; onClicked: packetCapture.frequency = modelData.mhz; tooltip: modelData.hint }
+        }
+        Tk.TextField {
+            id: customCentre
+            objectName: "captureCentre"
+            implicitWidth: 110
+            placeholderText: "Other MHz"
+            validator: DoubleValidator { bottom: 1.6; top: 1764.9; decimals: 4; locale: "C"; notation: DoubleValidator.StandardNotation }
+            tooltip: "Capture around any other centre frequency"
+            Accessible.name: "Custom capture centre in megahertz"
+            onAccepted: { packetCapture.frequency = Number(text); text = "" }
+        }
         Tk.Button { objectName: "captureButton"; text: packetCapture.active ? "Stop capture" : "Start capture"; variant: packetCapture.active ? "outline" : "accent"; tooltip: "Tune to the selected band and save candidate bursts automatically"; onClicked: packetCapture.active ? packetCapture.stop() : packetCapture.start() }
         Tk.Button { text: "Record 2 seconds"; available: packetCapture.active; tooltip: "Save raw I/Q even if automatic detectors do not trigger"; onClicked: packetCapture.captureNow() }
         Tk.Button { text: "Open capture folder"; onClicked: packetCapture.openDirectory() }
@@ -49,7 +61,7 @@ Tk.Flex {
                         Tk.Label { text: modelData.time; muted: true; font.pixelSize: Tk.Theme.font.caption }
                         Tk.Label { text: modelData.detector + " · " + (modelData.duration * 1000).toFixed(0) + " ms · " + (modelData.bytes / 1024).toFixed(0) + " KiB"; muted: true; font.pixelSize: Tk.Theme.font.small }
                     }
-                    Tk.Label { anchors.fill: parent; visible: bursts.count === 0; text: "No burst files yet.\n\nChoose 433.92 or 915 MHz and start capture. Received burst candidates are saved as unsigned 8-bit I/Q with tuning metadata. Continuous or unfamiliar signals can be recorded with the 2-second button."; wrapMode: Text.WordWrap; verticalAlignment: Text.AlignTop; muted: true }
+                    Tk.Label { anchors.fill: parent; visible: bursts.count === 0; text: "No burst files yet.\n\nChoose a band and start capture. Received burst candidates are saved as unsigned 8-bit I/Q with tuning metadata. Continuous or unfamiliar signals can be recorded with the 2-second button."; wrapMode: Text.WordWrap; verticalAlignment: Text.AlignTop; muted: true }
                 }
             }
         }
@@ -82,6 +94,6 @@ Tk.Flex {
             }
         }
     }
-    Tk.Label { text: "Single receiver: one band at a time. Aircraft reception pauses during device capture. Bluetooth drone-ID logging continues independently."; wrapMode: Text.WordWrap; muted: true; font.pixelSize: Tk.Theme.font.small }
+    Tk.Label { text: "Single receiver: one band at a time. Aircraft reception pauses during device capture, and retuning the radio's capture centre ends it. Bluetooth drone-ID logging continues independently."; wrapMode: Text.WordWrap; muted: true; font.pixelSize: Tk.Theme.font.small }
     Tk.Label { text: "Files: " + packetCapture.directory; selectable: true; muted: true; font.pixelSize: Tk.Theme.font.caption }
 }

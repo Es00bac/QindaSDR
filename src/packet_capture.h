@@ -32,6 +32,7 @@ public:
     double frequency()const{return m_frequency;}
     int captureCount()const{return m_captureCount;}
     void setFrequency(double value);
+    static bool valid(double mhz);
     Q_INVOKABLE void start(double frequency=0);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void captureNow();

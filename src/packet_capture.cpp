@@ -14,12 +14,15 @@
 #include <QSettings>
 #include <QRegularExpression>
 #include <algorithm>
+#include <cmath>
 PacketCapture::PacketCapture(Receiver*receiver,const QString&directory,QObject*parent):QObject(parent),m_receiver(receiver),m_directory(directory){
     const double saved=QSettings().value("capture/centerMHz",915.0).toDouble();
-    if(saved==433.92||saved==915.0)m_frequency=saved;
+    if(valid(saved))m_frequency=saved;
     m_scan.setInterval(1000);connect(&m_scan,&QTimer::timeout,this,&PacketCapture::refresh);
     connect(receiver,&Receiver::iqChunk,this,&PacketCapture::ingest);
     connect(receiver,&Receiver::resetPlot,this,[this]{if(m_active)stopWithStatus("Capture stopped · receiver tuning changed");});
+    // The receiver now retunes without restarting; a moved centre or sample rate still ends the session.
+    connect(receiver,&Receiver::retuned,this,[this]{if(m_active)stopWithStatus("Capture stopped · receiver tuning changed");});
     connect(receiver,&Receiver::changed,this,[this]{if(m_active&&!m_receiver->running())stopWithStatus("Capture stopped · receiver is not running");});
     connect(&m_decoder,&QProcess::readyReadStandardOutput,this,&PacketCapture::decodedOutput);
     connect(&m_decoder,&QProcess::readyReadStandardError,this,[this]{m_diagnostic=(m_diagnostic+QString::fromUtf8(m_decoder.readAllStandardError())).right(12000);});
@@ -35,13 +38,14 @@ bool PacketCapture::writeJson(const QString&path,const QJsonObject&object){
     file.setPermissions(QFile::ReadOwner|QFile::WriteOwner);
     auto data=QJsonDocument(object).toJson();return file.write(data)==data.size()&&file.commit();
 }
+bool PacketCapture::valid(double mhz){return std::isfinite(mhz)&&mhz>=Receiver::minMHz+1.1&&mhz<=Receiver::maxMHz-1.1;}
 void PacketCapture::setFrequency(double value){
-    if((value!=433.92&&value!=915.0)||value==m_frequency)return;
+    if(!valid(value)||value==m_frequency)return;
     const bool resume=m_active;if(resume)stop();m_frequency=value;
     QSettings().setValue("capture/centerMHz",value);if(resume)start();emit changed();
 }
 void PacketCapture::start(double frequency){
-    if(frequency!=0&&frequency!=433.92&&frequency!=915.0){m_status="Choose 433.92 MHz or 915 MHz";emit changed();return;}
+    if(frequency!=0&&!valid(frequency)){m_status="Choose a capture centre between 1.6 and 1764.9 MHz";emit changed();return;}
     if(frequency!=0)setFrequency(frequency);
     if(m_active)return;
     refresh();
@@ -51,6 +55,8 @@ void PacketCapture::start(double frequency){
     m_session=m_directory+"/"+QDateTime::currentDateTimeUtc().toString("yyyyMMdd-THHmmss-zzz")+"-"+QString::number(m_frequency)+"MHz-"+QUuid::createUuid().toString(QUuid::Id128).left(6);
     if(!QDir().mkpath(m_session)){m_status="Cannot create capture directory";emit changed();return;}
     QFile::setPermissions(m_session,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
+    // The decoders and burst detector are built for exactly 2.048 MS/s.
+    m_receiver->setSampleRate(Sdr::sampleRate);
     m_receiver->tune(m_frequency);
     const QJsonObject session{{"format","QindaSDR burst capture 1"},{"started_utc",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {"center_frequency_hz",qRound64(m_frequency*1e6)},{"sample_rate_hz",Sdr::sampleRate},{"iq_format","cu8: unsigned interleaved I,Q"},
@@ -143,7 +149,7 @@ void PacketCapture::refresh(){
         QFile session(file.absolutePath()+"/session.json");
         if(session.open(QIODevice::ReadOnly)){
             const auto hz=QJsonDocument::fromJson(session.read(65536)).object().value("center_frequency_hz").toDouble();
-            if(hz==433920000||hz==915000000)frequency=hz/1e6;
+            if(hz>0)frequency=hz/1e6;
         }
         m_captures.append(QVariantMap{{"file",file.fileName()},{"path",file.absoluteFilePath()},{"time",file.lastModified().toUTC().toString(Qt::ISODateWithMs)},
             {"bytes",file.size()},{"duration",file.size()/(2*Sdr::sampleRate)},{"detector",detector},{"frequency",frequency}});

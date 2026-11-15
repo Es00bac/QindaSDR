@@ -5,7 +5,21 @@
 #include <QSerialPort>
 #include <QTimer>
 #include <QVariantList>
-class SerialReceiver:public QObject {
+// The byte link an ESP-SDR session runs over. The serial port implements it;
+// ctest substitutes a simulated firmware.
+class EspLink:public QObject {
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    virtual bool writeBytes(const QByteArray&data)=0;
+    virtual void disconnectPort()=0;
+    virtual void setSdrMode(bool enabled)=0;
+signals:
+    void portOpened();
+    void portClosing();
+    void bytesReceived(const QByteArray&data);
+};
+class SerialReceiver:public EspLink {
     Q_OBJECT
     Q_PROPERTY(QVariantList ports READ ports NOTIFY changed)
     Q_PROPERTY(bool connected READ connected NOTIFY changed)
@@ -23,16 +37,13 @@ public:
     qint64 reports()const{return m_reports;}
     Q_INVOKABLE void refreshPorts();
     Q_INVOKABLE void openPort(const QString&path);
-    Q_INVOKABLE void disconnectPort();
+    Q_INVOKABLE void disconnectPort()override;
     void restore();
-    bool writeBytes(const QByteArray&data);
-    void setSdrMode(bool enabled);
+    bool writeBytes(const QByteArray&data)override;
+    void setSdrMode(bool enabled)override;
 signals:
     void changed();
     void identityReceived(const RemoteId::Identity&id,const QString&address,int rssi,qint64 timeMs,const QString&source);
-    void portOpened();
-    void portClosing();
-    void bytesReceived(const QByteArray&data);
 private:
     void read();
     QSerialPort m_port;

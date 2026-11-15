@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=QindaSDR
-GenericName=Radio Signal Observatory
-Comment=Live aircraft broadcasts and a radio spectrum waterfall
+GenericName=Radio Receiver and Signal Observatory
+Comment=Listen, decode and explore radio signals with an RTL-SDR and an ESP32
 Exec=qindasdr
 Icon=qindasdr
 Terminal=false
 Categories=Science;HamRadio;
-Keywords=RTL;SDR;ADS-B;Aircraft;Radio;Spectrum;
+Keywords=RTL;SDR;ADS-B;Aircraft;Radio;Spectrum;FM;Scanner;Waterfall;APRS;RDS;
 StartupNotify=true

@@ -6,7 +6,7 @@
 #include <QJsonObject>
 #include <QDateTime>
 #include <QFileInfo>
-SerialReceiver::SerialReceiver(QObject*parent):QObject(parent){
+SerialReceiver::SerialReceiver(QObject*parent):EspLink(parent){
     connect(&m_port,&QSerialPort::readyRead,this,&SerialReceiver::read);
     connect(&m_port,&QSerialPort::errorOccurred,this,[this](QSerialPort::SerialPortError error){
         if(error==QSerialPort::NoError||error==QSerialPort::NotOpenError)return;

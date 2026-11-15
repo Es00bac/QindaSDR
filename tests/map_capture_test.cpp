@@ -44,7 +44,7 @@ int main(int argc,char**argv){
     require(!detector.finish().iq.isEmpty(),"stop preserves an unfinished burst");
     const auto bin=dir.filePath("bin");QDir().mkpath(bin);qputenv("PATH",bin.toUtf8());
     auto script=[&](const QString&name,const QByteArray&data){QFile f(bin+"/"+name);require(f.open(QIODevice::WriteOnly),"create decoder fixture");f.write(data);f.close();f.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);};
-    script("rtl_sdr","#!/bin/sh\nwhile :; do /bin/sleep 1; done\n");
+    script("qindasdr-rtl","#!/bin/sh\nwhile :; do /bin/sleep 1; done\n");
     script("rtl_433","#!/bin/sh\nprintf '%s\\n' '{\"model\":\"TEST-ONLY\",\"id\":1}'\n/bin/cat >/dev/null\n");
     auto spin=[](int ms){QElapsedTimer t;t.start();while(t.elapsed()<ms){QCoreApplication::processEvents();QThread::msleep(3);}};
     Receiver receiver;
