@@ -108,15 +108,20 @@ void GroupParser::group() {
     const bool versionB = b & 0x800, tp = b & 0x400;
     if (pty != m_station.programType || tp != m_station.trafficProgram) { m_station.programType = pty; m_station.trafficProgram = tp; m_changed = true; }
     if (type == 0 && m_valid[3]) {
-        // Publish a station name only after all four segments arrived, so a
-        // scrolling or partly received name never shows mixed halves.
+        // A name is published only from segments 0-3 received in order in one
+        // pass. Many stations alternate the name with other text ("KOSI",
+        // "101.1"); mixing passes would show halves of two different strings.
         const int segment = b & 3;
-        m_ps[segment * 2] = character(m_data[3] >> 8);
-        m_ps[segment * 2 + 1] = character(m_data[3] & 0xff);
-        m_psSeen |= 1 << segment;
+        if (segment == 0) m_psSeen = 0;
+        if (m_psSeen == (1 << segment) - 1) {
+            m_ps[segment * 2] = character(m_data[3] >> 8);
+            m_ps[segment * 2 + 1] = character(m_data[3] & 0xff);
+            m_psSeen |= 1 << segment;
+        } else m_psSeen = 0x100;             // a segment was missed: wait for the next pass
         if (m_psSeen == 0xf) {
             const QString name = trimmedRight(m_ps, 8).trimmed();
             if (name != m_station.name) { m_station.name = name; m_changed = true; }
+            m_psSeen = 0x100;
         }
     } else if (type == 2) {
         const int flag = (b >> 4) & 1, segment = b & 15;

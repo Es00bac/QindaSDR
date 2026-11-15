@@ -245,6 +245,26 @@ int main(int argc, char **argv) {
         for (size_t i = 0; i < blocks.size(); ++i) parser.block(quint16(blocks[i] >> 10), int(i % 4), true);
         require(parser.station().name == "QINDA FM" && parser.station().text.startsWith("ctest synthetic"), "group parser assembles name and text");
         require(parser.station().programType == 15 && Rds::programType(15, true) == "Classical", "programme type");
+        {
+            // A station alternating two texts, with one block lost in the middle:
+            // only complete names may ever be shown.
+            Rds::GroupParser alternating;
+            alternating.reset();
+            const QByteArray texts[2] = {"KTEST FM", "  99.9  "};
+            QStringList shown;
+            for (int pass = 0; pass < 12; ++pass)
+                for (int s = 0; s < 4; ++s) {
+                    const QByteArray &t = texts[pass % 2];
+                    alternating.block(programId, 0, true);
+                    alternating.block(quint16(pty | s), 1, true);
+                    alternating.block(0xE0E0, 2, true);
+                    alternating.block(quint16((quint8(t[2 * s]) << 8) | quint8(t[2 * s + 1])), 3, !(pass == 5 && s == 2));
+                    if (shown.isEmpty() || shown.last() != alternating.station().name) shown << alternating.station().name;
+                }
+            bool whole = true;
+            for (const auto &name : shown) whole = whole && (name.isEmpty() || name == "KTEST FM" || name == "99.9");
+            require(whole && shown.contains("KTEST FM") && shown.contains("99.9"), "alternating station names are never shown mixed");
+        }
         // Differential + biphase encoding on a 57 kHz subcarrier, 4 % injection.
         const double rate = 1024000, offset = 120000;
         const size_t samples = size_t(bits.size() / Rds::bitRate * rate);
